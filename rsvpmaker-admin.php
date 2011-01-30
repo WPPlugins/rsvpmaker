@@ -4,6 +4,35 @@ function draw_eventdates() {
 
 global $post;
 global $wpdb;
+global $rsvp_options;
+
+$defaulthour = ($rsvp_options["defaulthour"]) ? ( (int) $rsvp_options["defaulthour"]) : 19;
+$defaultmin = ($rsvp_options["defaultmin"]) ? ( (int) $rsvp_options["defaultmin"]) : 0;
+
+for($i=0; $i < 24; $i++)
+	{
+	$selected = ($i == $defaulthour) ? ' selected="selected" ' : '';
+	$padded = ($i < 10) ? '0'.$i : $i;
+	if($i == 0)
+		$twelvehour = "12 a.m.";
+	elseif($i == 12)
+		$twelvehour = "12 p.m.";
+	elseif($i > 12)
+		$twelvehour = ($i - 12) ." p.m.";
+	else		
+		$twelvehour = $i." a.m.";
+
+	$houropt .= sprintf('<option  value="%s" %s>%s / %s:</option>',$padded,$selected,$twelvehour,$padded);
+	}
+
+for($i=0; $i < 60; $i += 5)
+	{
+	$selected = ($i == $defaultmin) ? ' selected="selected" ' : '';
+	$padded = ($i < 10) ? '0'.$i : $i;
+	$minopt .= sprintf('<option  value="%s" %s>%s</option>',$padded,$selected,$padded);
+	}
+
+wp_nonce_field(-1,'add_date'.$i);
 
 $results = $wpdb->get_results("SELECT * FROM ".$wpdb->prefix."rsvp_dates WHERE postID=".$post->ID.' ORDER BY datetime',ARRAY_A);
 if($results)
@@ -13,18 +42,32 @@ foreach($results as $row)
 	{
 	echo "\n<div class=\"event_dates\"> \n";
 	$t = strtotime($row["datetime"]);
-	echo date('l F jS, Y',$t);
+	echo date($rsvp_options["long_date"],$t);
 	$dur = $row["duration"];
 	if($dur != 'allday')
-		echo date(' g:i A',$t);
+		echo date(' '.$rsvp_options["time_format"],$t);
 	if(is_numeric($dur) )
-		echo " to ".date ('g:i A',$dur);
+		echo " to ".date ($rsvp_options["time_format"],$dur);
 	echo sprintf(' <input type="checkbox" name="delete_date[]" value="%d" /> Delete',$row["id"]);
+	
+	$dateparts = split('[-: ]',$row["datetime"]);
+
+	if(is_numeric($dur) )
+		$diff = ( (((int) $dur) - $t) / 3600);
+	else
+		$diff = $row["duration"];
+	
+	
+	echo sprintf('<br />Year: <input type="text" size="6" name="edit_year[%d]" value="%s" /> Month: <input type="text" size="4" name="edit_month[%d]" value="%s" /> Day: <input type="text" size="4" name="edit_day[%d]" value="%s" /> Hour: <input size="4" type="text" name="edit_hour[%d]" value="%s" /> Minutes: <input type="text" size="4" name="edit_minutes[%d]" value="%s" /> Duration: <input type="text" size="4" name="edit_duration[%d]" value="%s" />',$row["id"],$dateparts[0],$row["id"],$dateparts[1],$row["id"],$dateparts[2],$row["id"],$dateparts[3],$row["id"],$dateparts[4],$row["id"],$diff);
+	
 	echo "</div>\n";
 	}
-}
 
-echo '<p><em>Enter one or more dates. For an event starting at 12:30 p.m., you would select 12 p.m. and 30 minutes. Specifying the duration is optional.</em> </p>';
+	echo '<p><em>'.__('You can check &quot;delete&quot; to remove dates or edit date parameters. Time must be specified in military format (13:00 for 1 p.m.). Leave duration blank, or enter it as a number of hours (&quot;allday&quot; in duration field means time of day will not be displayed)','rsvpmaker').'</em> </p>';
+
+}
+else
+	echo '<p><em>'.__('Enter one or more dates. For an event starting at 1:30 p.m., you would select 1 p.m. (or 13: for 24-hour format) and then 30 minutes. Specifying the duration is optional.','rsvpmaker').'</em> </p>';
 
 if(!$start)
 	$start = 1;
@@ -49,13 +92,11 @@ $m = date('n');
 $y = date('Y');
 $y2 = $y+1;
 
-wp_nonce_field(-1,'add_date'.$i);
 ?>
 <div id="event_date<?=$i?>" style="border-bottom: thin solid #888;">
 <table width="100%">
 <tr>
-            <td width="32">Date:</td> 
-            <td width="*"><div id="date_block">Month: 
+            <td width="*"><div id="date_block"><?=__('Month:','rsvpmaker')?> 
               <select name="event_month[<?=$i?>]"> 
               <option value="<?=$m?>"><?=$m?></option> 
               <option value="1">1</option> 
@@ -71,7 +112,7 @@ wp_nonce_field(-1,'add_date'.$i);
               <option value="11">11</option> 
               <option value="12">12</option> 
               </select> 
-            Day 
+            <?=__('Day:','rsvpmaker')?> 
             <select name="event_day[<?=$i?>]"> 
               <?=$today?> 
               <option value="1">1</option> 
@@ -106,7 +147,7 @@ wp_nonce_field(-1,'add_date'.$i);
               <option value="30">30</option> 
               <option value="31">31</option> 
             </select> 
-            Year
+            <?=__('Year','rsvpmaker')?>
             <select name="event_year[<?=$i?>]"> 
               <option value="<?=$y?>"><?=$y?></option> 
               <option value="<?=$y2?>"><?=$y2?></option> 
@@ -114,45 +155,18 @@ wp_nonce_field(-1,'add_date'.$i);
 </div> 
             </td> 
           </tr> 
-<tr><td> Time:</td> 
-<td>Hour: <select name="event_hour[<?=$i?>]"> 
+<tr> 
+<td><?=__('Hour:','rsvpmaker')?> <select name="event_hour[<?=$i?>]"> 
+<?=$houropt?>
+</select> 
  
-<option  value="00">12 a.m.</option> 
-<option  value="1">1 a.m.</option> 
-<option  value="2">2 a.m.</option> 
-<option  value="3">3 a.m.</option> 
-<option  value="4">4 a.m.</option> 
-<option  value="5">5 a.m.</option> 
-<option  value="6">6 a.m.</option> 
-<option  value="7">7 a.m.</option> 
-<option  value="8">8 a.m.</option> 
-<option  value="9">9 a.m.</option> 
-<option  value="10">10 a.m.</option> 
-<option  value="11">11 a.m.</option> 
-<option  value="12">12 p.m.</option> 
-<option  value="13">1 p.m.</option> 
-<option  value="14">2 p.m.</option> 
-<option  value="15">3 p.m.</option> 
-<option  value="16">4 p.m.</option> 
-<option  value="17">5 p.m.</option> 
-<option  value="18">6 p.m.</option> 
-<option  selected = "selected"  value="19">7 p.m.</option> 
-<option  value="20">8 p.m.</option> 
-<option  value="21">9 p.m.</option> 
-<option  value="22">10 p.m.</option> 
-<option  value="23">11 p.m.</option></select> 
- 
-Minutes: <select name="event_minutes[<?=$i?>]"> 
-<option value="00">00</option> 
-<option value="00">00</option> 
-<option value="15">15</option> 
-<option value="30">30</option> 
-<option value="45">45</option> 
+<?=__('Minutes:','rsvpmaker')?> <select name="event_minutes[<?=$i?>]"> 
+<?=$minopt?>
 </select> -
 
-Duration <select name="event_duration[<?=$i?>]">
-<option value="">Not set (optional)</option>
-<option value="allday">All day/don't show time in headline</option>
+<?=__('Duration','rsvpmaker')?> <select name="event_duration[<?=$i?>]">
+<option value=""><?=__('Not set (optional)','rsvpmaker')?></option>
+<option value="allday"><?=__("All day/don't show time in headline",'rsvpmaker')?></option>
 <?php for($h = 1; $h < 24; $h++) { ?>
 <option value="<?=$h?>"><?=$h?> hours</option>
 <option value="<?=$h?>:15"><?=$h?>:15</option>
@@ -175,18 +189,21 @@ GetRSVPAdminForm($post->ID);
 
 function my_events_menu() {
 
-add_meta_box( 'EventDatesBox', 'Event Dates, RSVP Options', 'draw_eventdates', 'event', 'normal', 'high' );
+add_meta_box( 'EventDatesBox', __('Event Dates, RSVP Options','rsvpmaker'), 'draw_eventdates', 'rsvpmaker', 'normal', 'high' );
 
 }
 
 function save_calendar_data($postID) {
+
+global $wpdb;
+
+if($parent_id = wp_is_post_revision($postID))
+	{
+	$postID = $parent_id;
+	}
+
 if($_POST["event_month"])
 	{
-	global $wpdb;
-	if($parent_id = wp_is_post_revision($postID))
-		{
-		$postID = $parent_id;
-		}
 
 	foreach($_POST["event_year"] as $index => $year)
 		{
@@ -231,61 +248,93 @@ if($_POST["event_month"])
 		}
 	
 	if($_POST["setrsvp"]["on"])
-		{
-		$setrsvp = $_POST["setrsvp"];
-		
-		if($_POST["deadyear"] && $_POST["deadmonth"] && $_POST["deadday"])
-			$setrsvp["deadline"] = strtotime($_POST["deadyear"].'-'.$_POST["deadmonth"].'-'.$_POST["deadday"].' 23:59:59');
-		foreach($setrsvp as $name => $value)
-			{
-			$field = '_rsvp_'.$name;
-			$single = true;
-			$current = get_post_meta($postID, $field, $single);
-			 
-			if($value && ($current == "") )
-				add_post_meta($postID, $field, $value, true);
-			
-			elseif($value != $current)
-				update_post_meta($postID, $field, $value);
-			
-			elseif($value == "")
-				delete_post_meta($postID, $field, $current);
-			}
-		
-		if($_POST["unit"])
-			{
-			foreach($_POST["unit"] as $index => $value)
-				{
-				if($value && $_POST["price"][$index])
-					{
-					$per["unit"][$index] = $value;
-					$per["price"][$index] = $_POST["price"][$index];
-					}
-				}	
-			
-			$value = $per;
-			$field = "_per";
-			
-			$current = get_post_meta($postID, $field, $single); 
-			
-			if($value && ($current == "") )
-				add_post_meta($postID, $field, $value, true);
-			
-			elseif($value != $current)
-				update_post_meta($postID, $field, $value);
-			
-			elseif($value == "")
-				delete_post_meta($postID, $field, $current);
-
-			
-			}
-		}
+		save_rsvp_meta($postID);
 	else
 		delete_post_meta($postID, '_rsvp_on', '1');
 	
 	
 	}
+
+
+if($_POST["edit_month"])
+	{
+//print_r($_POST);
+	foreach($_POST["edit_year"] as $index => $year)
+		{
+			$cddate = $year . "-" . $_POST["edit_month"][$index]  . "-" . $_POST["edit_day"][$index] . " " . $_POST["edit_hour"][$index] . ":" . $_POST["edit_minutes"][$index] . ":00";
+			
+			if( is_numeric($_POST["edit_duration"][$index]) )
+				{
+				$minutes = $_POST["edit_minutes"][$index] + (60*$_POST["edit_duration"][$index]);
+				$duration = mktime( $_POST["edit_hour"][$index], $minutes,0,$_POST["edit_month"][$index],$_POST["edit_day"][$index],$year);
+				}
+			else
+				$duration = $_POST["edit_duration"][$index]; // empty or all day
+				
+			$sql = "UPDATE ".$wpdb->prefix."rsvp_dates  SET datetime='$cddate',duration='$duration'  WHERE id=$index"; 
+			//echo $sql;
+			$wpdb->query($sql);
+			}
+		}
+	
 }
+
+function save_rsvp_meta($postID)
+{
+$setrsvp = $_POST["setrsvp"];
+
+if($_POST["deadyear"] && $_POST["deadmonth"] && $_POST["deadday"])
+	$setrsvp["deadline"] = strtotime($_POST["deadyear"].'-'.$_POST["deadmonth"].'-'.$_POST["deadday"].' 23:59:59');
+
+if($_POST["startyear"] && $_POST["startmonth"] && $_POST["startday"])
+	$setrsvp["start"] = strtotime($_POST["startyear"].'-'.$_POST["startmonth"].'-'.$_POST["startday"].' 00:00:00');
+
+foreach($setrsvp as $name => $value)
+	{
+	$field = '_rsvp_'.$name;
+	$single = true;
+	$current = get_post_meta($postID, $field, $single);
+	 
+	if($value && ($current == "") )
+		add_post_meta($postID, $field, $value, true);
+	
+	elseif($value != $current)
+		update_post_meta($postID, $field, $value);
+	
+	elseif($value == "")
+		delete_post_meta($postID, $field, $current);
+	}
+
+if($_POST["unit"])
+	{
+	foreach($_POST["unit"] as $index => $value)
+		{
+		if($value && $_POST["price"][$index])
+			{
+			$per["unit"][$index] = $value;
+			$per["price"][$index] = $_POST["price"][$index];
+			}
+		}	
+	
+	$value = $per;
+	$field = "_per";
+	
+	$current = get_post_meta($postID, $field, $single); 
+	
+	if($value && ($current == "") )
+		add_post_meta($postID, $field, $value, true);
+	
+	elseif($value != $current)
+		update_post_meta($postID, $field, $value);
+	
+	elseif($value == "")
+		delete_post_meta($postID, $field, $current);
+
+	
+	}
+}
+
+
 
 add_action('admin_menu', 'my_events_menu');
 
@@ -314,31 +363,15 @@ add_action('save_post','save_calendar_data');
           // hook the options page
           function admin_menu()
           {
-              add_options_page('RSVPMAKER', 'RSVPMAKER', 5, basename(__FILE__), array(&$this, 'handle_options'));
+              add_options_page('RSVPMaker', 'RSVPMaker', 5, basename(__FILE__), array(&$this, 'handle_options'));
           }
           
           
           // handle plugin options
           function get_options()
           {
-              // default values
-              $options = array('rsvp_to' => get_bloginfo('admin_email'), 'rsvp_confirm' => 'Thank you!','default_content' =>'', 'event_headline' => '<li style="list-style: none;"><a style="color: #0033FF;" href="[permalink]">[title]</a> [dates] </li>', 'dates_style' => 'padding-top: 1em; padding-bottom: 1em; font-weight: bold;','rsvplink' => '<p><a style="width: 8em; display: block; border: medium inset #FF0000; text-align: center; padding: 3px; background-color: #0000FF; color: #FFFFFF; font-weight: bolder; text-decoration: none;" class="rsvplink" href="%s?e=*|EMAIL|*">RSVP Now!</a></p>','rsvp_on' => 0, 'paypal_enabled' => 0);
-              
-              // get saved options
-              $saved = get_option($this->db_option);
-              
-              // assign them
-              if (!empty($saved)) {
-                  foreach ($saved as $key => $option)
-                      $options[$key] = $option;
-              }
-              
-              // update the options if necessary
-              if ($saved != $options)
-                  update_option($this->db_option, $options);
-              
-              //return the options  
-              return $options;
+              global $rsvp_options;
+              return $rsvp_options;
           }
           
           // Set up everything
@@ -358,9 +391,13 @@ add_action('save_post','save_calendar_data');
               		//check security
               		check_admin_referer('calendar-nonce');
               		
-                  $options = stripslashes_deep($_POST["option"]);
-                  $options["rsvp_on"] = ($_POST["option"]["rsvp_on"]) ? 1 : 0;
-                  $options["paypal_enabled"] = ($_POST["option"]["paypal_enabled"]) ? 1 : 0;
+                  $newoptions = stripslashes_deep($_POST["option"]);
+                  $newoptions["rsvp_on"] = ($_POST["option"]["rsvp_on"]) ? 1 : 0;
+                  $newoptions["show_attendees"] = ($_POST["option"]["show_attendees"]) ? 1 : 0;
+				  $newoptions["dbversion"] = $options["dbversion"]; // gets set by db upgrade routine
+				  $newoptions["posttypecheck"] = $options["posttypecheck"];
+				$newoptions["noeventpageok"] = $options["noeventpageok"];
+				  $options = $newoptions;
 				  
                   update_option($this->db_option, $options);
                   
@@ -369,9 +406,50 @@ add_action('save_post','save_calendar_data');
               
               // URL for form submit, equals our current page
               $action_url = $_SERVER['REQUEST_URI'];
+
+
+$defaulthour = ($options["defaulthour"]) ? ( (int) $options["defaulthour"]) : 19;
+$defaultmin = ($options["defaultmin"]) ? ( (int) $options["defaultmin"]) : 0;
+
+for($i=0; $i < 24; $i++)
+	{
+	$selected = ($i == $defaulthour) ? ' selected="selected" ' : '';
+	$padded = ($i < 10) ? '0'.$i : $i;
+	if($i == 0)
+		$twelvehour = "12 a.m.";
+	elseif($i == 12)
+		$twelvehour = "12 p.m.";
+	elseif($i > 12)
+		$twelvehour = ($i - 12) ." p.m.";
+	else		
+		$twelvehour = $i." a.m.";
+
+	$houropt .= sprintf('<option  value="%s" %s>%s / %s:</option>',$padded,$selected,$twelvehour,$padded);
+	}
+
+for($i=0; $i < 60; $i += 5)
+	{
+	$selected = ($i == $defaultmin) ? ' selected="selected" ' : '';
+	$padded = ($i < 10) ? '0'.$i : $i;
+	$minopt .= sprintf('<option  value="%s" %s>%s</option>',$padded,$selected,$padded);
+	}
+
+if($_GET["test"])
+	print_r($options);
+
 ?>
 
 <div class="wrap" style="max-width:950px !important;">
+
+<div style="float: right;">
+<form action="https://www.paypal.com/cgi-bin/webscr" method="post">
+<input type="hidden" name="cmd" value="_s-xclick">
+<input type="hidden" name="hosted_button_id" value="N6ZRF6V6H39Q8">
+<input type="image" src="https://www.paypal.com/en_US/i/btn/btn_donateCC_LG.gif" border="0" name="submit" alt="PayPal - The safer, easier way to pay online!">
+<img alt="" border="0" src="https://www.paypal.com/en_US/i/scr/pixel.gif" width="1" height="1">
+</form>
+</div>
+
 	<h2>Calendar Options</h2>
 				
 	<div id="poststuff" style="margin-top:10px;">
@@ -387,6 +465,15 @@ add_action('save_post','save_calendar_data');
 					<h3>Default Content for Events (such as standard meeting location):</h3>
   <textarea name="option[default_content]"  rows="5" cols="80" id="default_content"><?=$options["default_content"]?></textarea>
 	<br />
+Hour: <select name="option[defaulthour]"> 
+<?=$houropt?>
+</select> 
+ 
+Minutes: <select name="option[defaultmin]"> 
+<?=$minopt?>
+</select>
+<br />
+
 					
 					<h3>RSVP On:</h3>
   <input type="checkbox" name="option[rsvp_on]" value="1" <?php if($options["rsvp_on"]) echo ' checked="checked" '; ?> /> check to turn on by default
@@ -394,6 +481,9 @@ add_action('save_post','save_calendar_data');
 					<h3>RSVP TO:</h3> 
 					  <textarea rows="2" cols="80" name="option[rsvp_to]" id="rsvp_to"><?=$options["rsvp_to"]?></textarea>
 					<br />
+					<h3>RSVPs Attendees List Public:</h3>
+  <input type="checkbox" name="option[show_attendees]" value="1" <?php if($options["show_attendees"]) echo ' checked="checked" '; ?> /> check to turn on by default
+	<br />
 					<h3>Instructions for Form:</h3>
   <textarea name="option[rsvp_instructions]"  rows="5" cols="80" id="rsvp_instructions"><?=$options["rsvp_instructions"]?></textarea>
 	<br />
@@ -403,26 +493,68 @@ add_action('save_post','save_calendar_data');
 					<h3>RSVP Link:</h3>
   <textarea name="option[rsvplink]"  rows="5" cols="80" id="rsvplink"><?=$options["rsvplink"]?></textarea>
 	<br />
-					<h3>Dates Style:</h3>
-  <textarea name="option[dates_style]"  rows="2" cols="80" id="dates_style"><?=$options["dates_style"]?></textarea>
+					<h3>Date Format (long):</h3>
+  <input type="text" name="option[long_date]"  id="long_date" value="<?=$options["long_date"]?>" /> (used in event display, PHP <a target="_blank" href="http://us2.php.net/manual/en/function.date.php">date format string</a>)
 	<br />
-					<h3>PayPal Enabled:</h3>
-  <input type="checkbox" name="option[paypal_enabled]" value="1" <?php if($options["paypal_enabled"]) echo ' checked="checked" '; ?> /> check to prompt for PayPal pricing
+					<h3>Date Format (short):</h3>
+  <input type="text" name="option[short_date]"  id="short_date" value="<?=$options["short_date"]?>" /> (used in headlines for event_listing shortcode)
 	<br />
-					<h3>PayPal Configuration File:</h3>
+<h3>Time Format:</h3>
+<p>
+<input type="radio" name="option[time_format]" value="g:i A" <?php if($options["time_format"] == "g:i A") echo ' checked="checked"'; ?> /> 12 hour AM/PM 
+<input type="radio" name="option[time_format]" value="H:i" <?php if($options["time_format"] == "H:i") echo ' checked="checked"'; ?> /> 24 hour 
+
+<br />
+					<h3>Event Page:</h3>
+  <input type="text" name="option[eventpage]" value="<?=$options["eventpage"]?>" size="80" />
+
+<br /><h3>Custom CSS:</h3>
+  <input type="text" name="option[custom_css]" value="<?=$options["custom_css"]?>" size="80" />
+<?php
+if($options["custom_css"])
+	{
+
+		$file_headers = @get_headers($options["custom_css"]);
+		if($file_headers[0] == 'HTTP/1.1 404 Not Found') {
+			echo ' <span style="color: red;">Error: CSS not found</span>';
+		}
+		else {
+			echo ' <span style="color: green;">OK</span>';
+		}
+
+	}
+$dstyle = WP_PLUGIN_URL . '/rsvpmaker/style.css';
+?>
+
+    <br /><em>Allows you to override the standard styles from <br /><a href="<?=$dstyle?>"><?=$dstyle?></a></em>
+
+
+<br />					<h3>PayPal Configuration File:</h3>
   <input type="text" name="option[paypal_config]" value="<?=$options["paypal_config"]?>" size="80" />
-	
-    <br /><em>Sample config file included with distribution. Must be manually configured. For security reasons, we recommend storing the file outside of web root. For example, /home/account/paypal_config.php where web content is stored in /home/account/public_html/</em>
+<?php
+if($config = $options["paypal_config"])
+if(file_exists($config) )
+	echo ' <span style="color: green;">OK</span>';
+else
+	echo ' <span style="color: red;">error: file not found</span>';
+
+?>	
+    <br /><em>To enable PayPal payments, you must manually create a configuration file. Sample config file included with distribution. Must be manually configured. For security reasons, we recommend storing the file outside of web root. For example, /home/account/paypal_config.php where web content is stored in /home/account/public_html/</em>
     
     <br />
 <h3>PEAR Spredsheet Writer:</h3>
   <input type="checkbox" name="option[pear_spreadsheet]" value="1" <?php if($options["pear_spreadsheet"]) echo ' checked="checked" '; ?> /> Enable spreadsheet downloads of RSVP Reports. You must manually install the <a href="http://pear.php.net/package/Spreadsheet_Excel_Writer">PEAR Spreadsheet Writer</a> 
 	<br />
-
+<h3>Tweak Permalinks:</h3>
+  <input type="checkbox" name="option[flush]" value="1" <?php if($options["flush"]) echo ' checked="checked" '; ?> /> Check here if you are getting &quot;page not found&quot; errors for event content (should not be necessary for most users). 
+	<br />
+<h3>Debug:</h3>
+  <input type="checkbox" name="option[debug]" value="1" <?php if($options["debug"]) echo ' checked="checked" '; ?> /> Check here to display debugging variables. 
+	<br />
 					<div class="submit"><input type="submit" name="Submit" value="Update" /></div>
 			</form>
-		</div>
-				
+	    </div>
+		
 	 </div>
 
 	</div>
@@ -483,10 +615,10 @@ foreach($eventlist as $event)
 
 function default_event_content($content) {
 global $post;
-if(($post->post_type == 'event') && ($content == ''))
+global $rsvp_options;
+if(($post->post_type == 'rsvpmaker') && ($content == ''))
 {
-$o = get_option('RSVPMAKER_Options');
-return $o['default_content'];
+return $rsvp_options['default_content'];
 }
 else
 return $content;
@@ -504,7 +636,7 @@ if($_POST)
 
 	$my_post['post_status'] = 'publish';
 	$my_post['post_author'] = 1;
-	$my_post['post_type'] = 'event';
+	$my_post['post_type'] = 'rsvpmaker';
 
 	foreach($_POST["recur_year"] as $index => $year)
 		{
@@ -517,19 +649,28 @@ if($_POST)
   			if($postID = wp_insert_post( $my_post ) )
 				{
 				$sql = "INSERT INTO ".$wpdb->prefix."rsvp_dates SET datetime='$cddate', postID=". $postID;
-				echo $sql."<br />";
 				$wpdb->show_errors();
-				$wpdb->query($sql);
+				$return = $wpdb->query($sql);
+				if($return == false)
+					echo '<div class="updated">'."Error: $sql.</div>\n";
+				else
+					echo '<div class="updated">'."Added post # $postID for $cddate.</div>\n";	
 				}
 			}		
 		}
 
 }
-$o = get_option('RSVPMAKER_Options');
+
+global $rsvp_options;
 
 ?>
-<p>Multiple Events</p>
-<form id="form1" name="form1" method="post" action="<?=$_SERVER['file:///C|/Users/davidfcarr/web/pack179/wp-content/plugins/rsvpmaker/REQUEST_URI']?>">
+<div class="wrap"> 
+	<div id="icon-edit" class="icon32"><br /></div> 
+<h2>Multiple Events</h2> 
+
+<p>Use this form to enter multiple events quickly with basic formatting.</p>
+
+<form id="form1" name="form1" method="post" action="<?=$_SERVER['REQUEST_URI']?>">
 <?php
 $today = '<option value="0">None</option>';
 for($i=0; $i < 10; $i++)
@@ -542,7 +683,7 @@ $y2 = $y+1;
 wp_nonce_field(-1,'add_date'.$i);
 ?>
 <p>Headline: <input type="text" name="title[<?=$i?>]" /></p>
-<p><textarea name="body[<?=$i?>]" rows="5" cols="80"><?=$o["default_content"]?></textarea></p>
+<p><textarea name="body[<?=$i?>]" rows="5" cols="80"><?=$rsvp_options["default_content"]?></textarea></p>
 
 <div id="recur_date<?=$i?>" style="border-bottom: thin solid #888;">
 
@@ -645,7 +786,7 @@ Minutes: <select name="recur_minutes[<?=$i?>]">
 
 <input type="submit" name="button" id="button" value="Submit" />
 </form>
-
+</div>
 <?php
 }
 
@@ -658,55 +799,200 @@ global $wpdb;
 if($_POST)
 {
 
+if(!wp_verify_nonce($_POST['add_recur'],'recur'))
+	die("Security error");
+
 if($_POST["recur-title"])
 	{
 	$my_post['post_title'] = $_POST["recur-title"];
 	$my_post['post_content'] = $_POST["recur-body"];
 	$my_post['post_status'] = 'publish';
 	$my_post['post_author'] = 1;
-	$my_post['post_type'] = 'event';
+	$my_post['post_type'] = 'rsvpmaker';
 
 	foreach($_POST["recur_year"] as $index => $year)
 		{
 		if($_POST["recur_day"][$index] )
 			{
-			$cddate = $year . "-" . $_POST["recur_month"][$index]  . "-" . $_POST["recur_day"][$index] . " " . $_POST["recur_hour"][$index] . ":" . $_POST["recur_minutes"][$index] . ":00";
+			$cddate = $year . "-" . $_POST["recur_month"][$index]  . "-" . $_POST["recur_day"][$index] . " " . $_POST["event_hour"] . ":" . $_POST["event_minutes"] . ":00";
+
+			$dpart = explode(':',$_POST["event_duration"]);			
+			
+			if( is_numeric($dpart[0]) )
+				{
+				$dpart = explode(':',$_POST["event_duration"][$index]);			
+				$hour = $_POST["event_hour"] + $dpart[0];
+				$minutes = $_POST["event_minutes"] + $dpart[1];
+				$duration = mktime( $hour, $minutes,0,$_POST["recur_month"][$index],$_POST["recur_day"][$index],$year);
+				}
+			else
+				$duration = $_POST["event_duration"]; // empty or all day
+
 // Insert the post into the database
   			if($postID = wp_insert_post( $my_post ) )
 				{
-				$sql = "INSERT INTO ".$wpdb->prefix."rsvp_dates SET datetime='$cddate', postID=". $postID;
-				echo $sql."<br />";
+				$sql = "INSERT INTO ".$wpdb->prefix."rsvp_dates SET datetime='$cddate', duration='$duration', postID=". $postID;
+				
 				$wpdb->show_errors();
-				$wpdb->query($sql);
+				$return = $wpdb->query($sql);
+				if($return == false)
+					echo '<div class="updated">'."Error: $sql.</div>\n";
+				else
+					echo '<div class="updated">Posted: event for '.$cddate.' <a href="post.php?action=edit&post='.$postID.'">Edit</a> / <a href="'.site_url().'/?p='.$postID.'">View</a></div>';	
+
+				if($_POST["setrsvp"]["on"])
+					save_rsvp_meta($postID);
+
 				}
 			}		
 		}
 	}
 
 }
-$o = get_option('RSVPMAKER_Options');
+
+global $rsvp_options;
 
 ?>
-<p>Recurring Event (same headline/description, mulitple dates)</p>
-<form id="form1" name="form1" method="post" action="<?=$_SERVER['file:///C|/Users/davidfcarr/web/pack179/wp-content/plugins/rsvpmaker/REQUEST_URI']?>">
-<p>Headline: <input type="text" name="recur-title" value="<?=stripslashes($_POST["recur-title"])?>" /></p>
-<p><textarea name="recur-body" rows="5" cols="80"><?=($_POST["recur-body"]) ? stripslashes($_POST["recur-body"]) : $o["default_content"]?></textarea></p>
-<?php
-$today = '<option value="0">None</option>';
-for($i=0; $i < 10; $i++)
-{
+<div class="wrap"> 
+	<div id="icon-edit" class="icon32"><br /></div> 
+<h2>Recurring Event</h2> 
 
-$m = date('n');
+<?php
+
+$defaulthour = ($_GET["hour"]) ? ( (int) $_GET["hour"]) : 19;
+$defaultmin = ($_GET["minutes"]) ? ( (int) $_GET["minutes"]) : 0;
+
+for($i=0; $i < 24; $i++)
+	{
+	$selected = ($i == $defaulthour) ? ' selected="selected" ' : '';
+	$padded = ($i < 10) ? '0'.$i : $i;
+	if($i == 0)
+		$twelvehour = "12 a.m.";
+	elseif($i == 12)
+		$twelvehour = "12 p.m.";
+	elseif($i > 12)
+		$twelvehour = ($i - 12) ." p.m.";
+	else		
+		$twelvehour = $i." a.m.";
+
+	$houropt .= sprintf('<option  value="%s" %s>%s / %s:</option>',$padded,$selected,$twelvehour,$padded);
+	}
+
+for($i=0; $i < 60; $i += 5)
+	{
+	$selected = ($i == $defaultmin) ? ' selected="selected" ' : '';
+	$padded = ($i < 10) ? '0'.$i : $i;
+	$minopt .= sprintf('<option  value="%s" %s>%s</option>',$padded,$selected,$padded);
+	}
+
+$cm = date('n');
 $y = date('Y');
 $y2 = $y+1;
 
-wp_nonce_field(-1,'add_date'.$i);
+if(!$_GET["week"])
+{
 ?>
-<div id="recur_date<?=$i?>" style="border-bottom: thin solid #888;">
+
+<p>Use this form to create multiple events with the same headline, description, and RSVP paramaters. You can have the program automatically calculate dates for a regular montly schedule.</p>
+
+<p><em>Optional: Calculate dates for a recurring schedule ...</em></p>
+
+<form method="get" action="edit.php" id="recursked">
+
+<p>Regular schedule: 
+
+<select name="week" id="week">
+
+<option value="First">First</option> 
+<option value="Second">Second</option> 
+<option value="Third">Third</option> 
+<option value="Fourth">Fourth</option> 
+<option value="Last">Last</option> 
+</select>
+
+<select name="dayofweek" id="dayofweek">
+
+<option value="Sunday">Sunday</option> 
+<option value="Monday">Monday</option> 
+<option value="Tuesday">Tuesday</option> 
+<option value="Wednesday">Wednesday</option> 
+<option value="Thursday">Thursday</option> 
+<option value="Friday">Friday</option> 
+<option value="Saturday">Saturday</option> 
+</select>
+
+</p>
+        <table border="0">
+
+<tr><td> Time:</td>
+
+<td>Hour: <select name="hour" id="hour">
+<?=$houropt?>
+</select>
+
+Minutes: <select id="minutes" name="minutes">
+<?=$minopt?>
+</select> 
+
+<em>For an event starting at 12:30 p.m., you would select 12 p.m. and 30 minutes.</em>
+
+</td>
+
+          </tr>
+</table>
+
+<input type="hidden" name="post_type" value="rsvpmaker" />
+<input type="hidden" name="page" value="add_dates" />
+<input type="submit" value="Get Dates" />
+</form>
+
+<p><em>... or enter dates individually.</em></p>
+
+<?php
+$futuremonths = 12;
+for($i =0; $i < $futuremonths; $i++)
+	$projected[$i] = mktime(0,0,0,$cm+$i,1); // first day of month
+}
+else
+{
+	$week = $_GET["week"];
+	$dow = $_GET["dayofweek"];
+	$futuremonths = 12;
+	for($i =0; $i < $futuremonths; $i++)
+		{
+		$thisdate = mktime(0,0,0,$cm+$i,1); // first day of month
+		$datetext = "$week $dow ". date("F Y",$thisdate);
+		$projected[$i] = strtotime($datetext);
+		}//end for loop
+
+echo "<p>Loading recurring series of dates for $week $dow. To omit a date in the series, change the day field to &quot;Not Set&quot;</p>\n";
+}
+
+?>
+
+<h3>Enter Recurring Events</h3>
+
+<form id="form1" name="form1" method="post" action="<?=$_SERVER['REQUEST_URI']?>">
+<p>Headline: <input type="text" name="recur-title" size="60" value="<?=stripslashes($_POST["recur-title"])?>" /></p>
+<p><textarea name="recur-body" rows="5" cols="80"><?=($_POST["recur-body"]) ? stripslashes($_POST["recur-body"]) : $rsvp_options["default_content"]?></textarea></p>
+<?php
+wp_nonce_field('recur','add_recur');
+
+foreach($projected as $i => $ts)
+{
+
+$today = date('d',$ts);
+$cm = date('n',$ts);
+$y = date('Y',$ts);
+
+$y2 = $y+1;
+
+?>
+<div id="recur_date<?=$i?>" style="margin-bottom: 5px;">
 
 Month: 
               <select name="recur_month[<?=$i?>]"> 
-              <option value="<?=$m?>"><?=$m?></option> 
+              <option value="<?=$cm?>"><?=$cm?></option> 
               <option value="1">1</option> 
               <option value="2">2</option> 
               <option value="3">3</option> 
@@ -722,7 +1008,11 @@ Month:
               </select> 
             Day 
             <select name="recur_day[<?=$i?>]"> 
-              <?=$today?> 
+<?php
+if($week)
+	echo sprintf('<option value="%s">%s</option>',$today,$today);
+?>
+              <option value="">Not Set</option>
               <option value="1">1</option> 
               <option value="2">2</option> 
               <option value="3">3</option> 
@@ -761,56 +1051,158 @@ Month:
               <option value="<?=$y2?>"><?=$y2?></option> 
             </select> 
 
-Hour: <select name="recur_hour[<?=$i?>]"> 
- 
-<option  value="00">12 a.m.</option> 
-<option  value="1">1 a.m.</option> 
-<option  value="2">2 a.m.</option> 
-<option  value="3">3 a.m.</option> 
-<option  value="4">4 a.m.</option> 
-<option  value="5">5 a.m.</option> 
-<option  value="6">6 a.m.</option> 
-<option  value="7">7 a.m.</option> 
-<option  value="8">8 a.m.</option> 
-<option  value="9">9 a.m.</option> 
-<option  value="10">10 a.m.</option> 
-<option  value="11">11 a.m.</option> 
-<option  value="12">12 p.m.</option> 
-<option  value="13">1 p.m.</option> 
-<option  value="14">2 p.m.</option> 
-<option  value="15">3 p.m.</option> 
-<option  value="16">4 p.m.</option> 
-<option  value="17">5 p.m.</option> 
-<option  value="18">6 p.m.</option> 
-<option  selected = "selected"  value="19">7 p.m.</option> 
-<option  value="20">8 p.m.</option> 
-<option  value="21">9 p.m.</option> 
-<option  value="22">10 p.m.</option> 
-<option  value="23">11 p.m.</option></select> 
- 
-Minutes: <select name="recur_minutes[<?=$i?>]"> 
-<option value="00">00</option> 
-<option value="00">00</option> 
-<option value="15">15</option> 
-<option value="30">30</option> 
-<option value="45">45</option> 
-</select>
-
 </div>
+
 <?php
 } // end for loop
+
+
+?>
+<p><?=__('Hour:','rsvpmaker')?> <select name="event_hour"> 
+<?=$houropt?>
+</select> 
+ 
+<?=__('Minutes:','rsvpmaker')?> <select name="event_minutes"> 
+<?=$minopt?>
+</select> -
+
+<?=__('Duration','rsvpmaker')?> <select name="event_duration">
+<option value=""><?=__('Not set (optional)','rsvpmaker')?></option>
+<option value="allday"><?=__("All day/don't show time in headline",'rsvpmaker')?></option>
+<?php for($h = 1; $h < 24; $h++) { ?>
+<option value="<?=$h?>"><?=$h?> hours</option>
+<option value="<?=$h?>:15"><?=$h?>:15</option>
+<option value="<?=$h?>:30"><?=$h?>:30</option>
+<option value="<?=$h?>:45"><?=$h?>:45</option>
+<?php 
+}
+?>
+</select>
+</p>
+<?php
+
+
+echo GetRSVPAdminForm(0);
+
 ?>
 
 <input type="submit" name="button" id="button" value="Submit" />
 </form>
 
+</div><!-- wrap -->
+
+<?php
+}
+
+
+function rsvpmaker_doc () {
+?>
+<h2>Documentation</h2>
+<p>More detailed documentation at <a href="http://www.rsvpmaker.com/documentation/">http://www.rsvpmaker.com/documentation/</a></p>
+		    <h3>Shortcodes and Event Listing / Calendar Views</strong></h3>
+		    <p>RSVPMaker provides the following shortcodes for listing events, listing event headlines, and displaying a calendar with links to events.</p>
+		    <p>[event_listing format=&quot;headlines&quot;] displays a list of headlines</p>
+		    <p>[event_listing format=&quot;calendar&quot;] OR [event_listing calendar=&quot;1&quot;] displays the calendar</p>
+		    <p>[rsvpmaker_upcoming] displays the index of upcoming events. If an RSVP is requested, the event includes the RSVP button link to the single post view, which will include your RSVP form.</p>
+		    <p>[rsvpmaker_upcoming calendar=&quot;1&quot;] displays the calendar, followed by the index of upcoming events.</p>
+		    <p>[rsvpmaker_upcoming type=&quot;featured&quot;] Displays only the events of the specified type (&quot;featured&quot; type available by default).</p>
+            <p>[rsvpmaker_upcoming no_event="We're working on it. Check back soon"] specifies a custom message to display if there are no upcoming events in the database.</p>
+            <div style="background-color: #FFFFFF; padding: 15px; text-align: center;">
+            <img src="<?=plugins_url()?>/rsvpmaker/shortcode.png" width="535" height="412" />
+<br /><em>Contents for an events page.</em>
+            </div>
+            
+<?php
+
+}
+
+function rsvpmaker_debug () {
+global $wpdb;
+global $rsvp_options;
+
+ob_start();
+if($_GET["rsvp"])
+	{
+	
+$sql = "SELECT ".$wpdb->prefix."rsvpmaker.*, ".$wpdb->prefix."posts.post_title FROM ".$wpdb->prefix."rsvpmaker JOIN ".$wpdb->prefix."posts ON ".$wpdb->prefix."rsvpmaker.event = ".$wpdb->prefix."posts.ID ORDER BY ".$wpdb->prefix."rsvpmaker.id DESC LIMIT 0, 10";
+
+$wpdb->show_errors();
+$results = $wpdb->get_results($sql);
+echo "RSVP RECORDS\n";
+echo $sql . "\n";
+print_r($results);
+
+	}
+if($_GET["options"])
+	{
+echo "\n\nOPTIONS\n";
+print_r($rsvp_options);	
+	}
+if($_GET["rewrite"])
+	{
+	global $wp_rewrite;
+	echo "\n\nREWRITE\n";
+	print_r($wp_rewrite);
+	}
+if($_GET["globals"])
+	{
+	echo "\n\nGLOBALS\n";
+	print_r($GLOBALS);
+	}
+$output = ob_get_clean();
+
+$output = "Version: ".get_bloginfo('version')."\n".$output;
+
+if(MULTISITE)
+	$output .= "Multisite: YES\n";
+else
+	$output .= "Multisite: NO\n";
+
+if($_GET["author"])
+	{
+	$url = get_bloginfo('url');
+	$email = get_bloginfo('admin_email');
+	mail("david@carrcommunications.com","RSVPMAKER DEBUG: $url", $output);
+	}
+
+?>
+<h2>Debug</h2>
+<p>Use this screen to verify that RSVPMaker is recording data correctly or to share debugging information with the plugin author. If you send debugging info, follow up with a note to <a href="mailto:david@carrcommunications.com">david@carrcommunications.com</a> and explain what you need help with.</p>
+<form action="./edit.php" method="get">
+<input type="hidden" name="post_type" value="rsvpmaker" />
+<input name="page" type="hidden" value="rsvpmaker_debug" />
+  <label>
+  <input type="checkbox" name="rsvp" id="rsvp"  value="1" />
+  RSVP Records</label>
+ <label>
+ <input type="checkbox" name="options" id="options"  value="1" />
+ Options</label>
+    <label>
+    <input type="checkbox" name="rewrite" id="rewrite"  value="1" />
+    Rewrite Rules
+</label>
+<label>
+<input type="checkbox" name="globals" id="globals" value="1" />
+Globals</label>
+<label>
+    <input type="checkbox" name="author" id="author"  value="1"  />
+   Send to Plugin Author</label>
+   <input type="submit" value="Show" />
+</form>
+<pre>
+<?=$output?>
+</pre>
 <?php
 }
 
 function my_rsvp_menu() {
-add_submenu_page('edit.php?post_type=event', "RSVP Report", "RSVP Report", 2, "rsvp", "rsvp_report", $icon, $position );
-add_submenu_page('edit.php?post_type=event', "Recurring Event", "Recurring Event", 8, "add_dates", "add_dates", $icon, $position );
-add_submenu_page('edit.php?post_type=event', "Multiple Events", "Multiple Events", 8, "multiple", "multiple", $icon, $position );
+global $rsvp_options;
+add_submenu_page('edit.php?post_type=rsvpmaker', "RSVP Report", "RSVP Report", 2, "rsvp", "rsvp_report", $icon, $position );
+add_submenu_page('edit.php?post_type=rsvpmaker', "Recurring Event", "Recurring Event", 8, "add_dates", "add_dates", $icon, $position );
+add_submenu_page('edit.php?post_type=rsvpmaker', "Multiple Events", "Multiple Events", 8, "multiple", "multiple", $icon, $position );
+add_submenu_page('edit.php?post_type=rsvpmaker', "Documentation", "Documentation", 8, "rsvpmaker_doc", "rsvpmaker_doc", $icon, $position );
+if($rsvp_options["debug"])
+	add_submenu_page('edit.php?post_type=rsvpmaker', "Debug", "Debug", 8, "rsvpmaker_debug", "rsvpmaker_debug", $icon, $position );
 }
 
 add_action('admin_menu', 'my_rsvp_menu');
@@ -845,5 +1237,43 @@ foreach($results as $row)
 echo $dateline;
 }
 
+function rsvpmaker_admin_notice() {
+global $wpdb;
+global $rsvp_options;
+
+
+if($_GET["update"] == "eventslug")
+	{
+	$wpdb->query("UPDATE $wpdb->posts SET post_type='rsvpmaker' WHERE post_type='event' OR post_type='rsvp-event' ");
+	}
+
+if($_GET["noeventpageok"])
+	{
+	$options["noeventpageok"] = 1;
+	update_option('RSVPMAKER_Options',$options);
+	}
+elseif(!$rsvp_options["eventpage"] && !$rsvp_options["noeventpageok"])
+	{
+	$sql = "SELECT ID from $wpdb->posts WHERE post_status='publish' AND post_content LIKE '%[rsvpmaker_upcoming%' ";
+	if($id =$wpdb->get_var($sql))
+		{
+		$rsvp_options["eventpage"] = get_permalink($id);
+		update_option('RSVPMAKER_Options',$rsvp_options);
+		}
+	else
+		echo '<div class="updated" style="background-color:#fee;"><p>RSVPMaker needs you to create a page with the [rsvpmaker_upcoming] shortcode to display event listings. (<a href="options-general.php?page=rsvpmaker-admin.php&noeventpageok=1">Turn off this warning</a>)</p></div>';
+	}
+	
+if(!$rsvp_options["posttypecheck"])
+	{	
+	$sql = "SELECT count(*) from $wpdb->posts WHERE post_type='event' OR post_type='rsvp-event' ";
+	if($count =$wpdb->get_var($sql))
+		echo '<div class="updated" style="background-color:#fee;"><p>RSVPMaker has detected '.$count.' posts that appear to have been created with an earlier release. You need to update them to reflect the new permalink naming. Update now? <a href="./index.php?post_type=rsvpmaker&update=eventslug" style="font-weight: bold;">Yes</a> (The post_type field will be changed from &quot;event&quot; to &quot;rsvpmaker&quot; also changing the permalink structure).</p></div>';
+	$rsvp_options["posttypecheck"] = 1;
+	update_option('RSVPMAKER_Options',$rsvp_options);	
+	}
+}
+
+add_action('admin_notices', 'rsvpmaker_admin_notice');
 
 ?>

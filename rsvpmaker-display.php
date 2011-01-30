@@ -7,7 +7,9 @@ add_filter('the_content','event_content');
 add_shortcode('event_listing', 'event_listing');
 
 function event_listing($atts) {
+
 global $wpdb;
+global $rsvp_options;
 
 $sql = "SELECT *, $wpdb->posts.ID as postID
 FROM `".$wpdb->prefix."rsvp_dates`
@@ -22,32 +24,32 @@ $results = $wpdb->get_results($sql,ARRAY_A);
 
 foreach($results as $row)
 	{
-	$dateblock[$row["postID"]] .= "\n<div> \n";
 	$t = strtotime($row["datetime"]);
-	$dateblock[$row["postID"]] .= date('l F jS, Y',$t);
-	$dateline[$row["postID"]] .= date('F jS',$t)." ";
-	$dur = $row["duration"];
-	if($dur != 'allday')
-		$dateblock[$row["postID"]] .= date(' g:i A',$t);
-	if(is_numeric($dur) )
-		$dateblock[$row["postID"]] .= " to ".date ('g:i A',$dur);
-	$dateblock[$row["postID"]] .= "</div>\n";
+	if($dateline[$row["postID"]])
+		$dateline[$row["postID"]] .= ", ";
+	$dateline[$row["postID"]] .= date($rsvp_options["short_date"],$t);
 	if(!$eventlist[$row["postID"]])
 		$eventlist[$row["postID"]] = $row;
-	$cal[date('Y-m-d',$t)] .= '<div><a style="font-size: x-small;  line-height: 1;" href="'.get_permalink($row["postID"]).'">'.$row["post_title"]."</a></div>\n";
+	$cal[date('Y-m-d',$t)] .= '<div><a class="calendar_item" href="'.get_permalink($row["postID"]).'">'.$row["post_title"]."</a></div>\n";
 	}
 
 if($atts["calendar"] || $atts["format"] == 'calendar')
 	$listings .= cp_show_calendar($cal);
 
-if($eventlist && ($atts["format"] == 'headline') )
+//strpos test used to catch either "headline" or "headlines"
+if($eventlist && ( $atts["format"] == 'headline' || $atts["format"] == 'headlines') )
 {
 foreach($eventlist as $event)
 	{
-	$permalink = get_permalink($event["postID"]);
-	if($atts["format"] == 'headline')
-		$listings .= sprintf('<li><a href="%s">%s</a> %s</li>'."\n",$permalink,$event["post_title"],$dateline[$event["postID"]]);
+	if($atts["permalinkhack"])
+		$permalink = site_url() ."?p=".$event["postID"];
+	else
+		$permalink = get_permalink($event["postID"]);
+	$listings .= sprintf('<li><a href="%s">%s</a> %s</li>'."\n",$permalink,$event["post_title"],$dateline[$event["postID"]]);
 	}	
+
+	if($atts["limit"] && $rsvp_options["eventpage"])
+		$listings .= '<li><a href="'.$rsvp_options["eventpage"].'">'.__("Go to Events Page",'rsvpmaker')."</a></li>";
 
 	if($atts["title"])
 		$listings = "<p><strong>".$atts["title"]."</strong></p>\n<ul id=\"eventheadlines\">\n$listings</ul>\n";
@@ -57,7 +59,6 @@ foreach($eventlist as $event)
 
 	return $listings;
 }
-
 
 function cp_show_calendar($eventarray) 
 {
@@ -96,7 +97,7 @@ $nm = mktime(0, 0, 1, $cm+1, 1, $cy);
    $next_link = '<a href="' . $self . strftime('?cm=%m&amp;cy=%Y">%B, %Y</a>', $nm);
 
 $monthafter = mktime(0, 0, 1, $cm+2, 1, $cy);
-   $next_link .= sprintf('<form action="%s" method="get"> or M: <input type="text" name="cm" value="%s" size="4" /> Y: <input type="text" name="cy" value="%s" size="4" /><input type="submit" value="Go" ></form>', $self,date('m',$monthafter),date('Y',$monthafter));
+   $next_link .= sprintf('<form action="%s" method="get"> Month/Year <input type="text" name="cm" value="%s" size="4" />/<input type="text" name="cy" value="%s" size="4" /><input type="submit" value="Go" ></form>', $self,date('m',$monthafter),date('Y',$monthafter));
 
 
 // $Id: cal.php,v 1.47 2003/12/31 13:04:27 goba Exp $
@@ -125,8 +126,7 @@ $content .= '<thead>
 $content .= "\n<tbody>\n";
 
 $content .= "\n<tfoot><tr>". '<td align="left" colspan="3">'. $prev_link. '</td>'.
-     '<td>&nbsp;</td>'.
-     '<td colspan="3" align="right">' . $next_link . "</td></tr></tfoot>";
+     '<td colspan="4" align="right">' . $next_link . "</td></tr></tfoot>";
 	 
 // Generate the requisite number of blank days to get things started
 for ($days = $i = date("w",$bom); $i > 0; $i--) {
@@ -174,14 +174,17 @@ return $content;
 class CPEventsWidget extends WP_Widget {
     /** constructor */
     function CPEventsWidget() {
-        parent::WP_Widget(false, $name = 'CPEventsWidget');	
+        parent::WP_Widget(false, $name = 'RSVPMaker Events');	
     }
 
     /** @see WP_Widget::widget */
     function widget($args, $instance) {		
         extract( $args );
         $title = apply_filters('widget_title', $instance['title']);
-        ?>
+		$limit = ($instance["limit"]) ? $instance["limit"] : 10;
+		$dateformat = ($instance["dateformat"]) ? $instance["dateformat"] : 'M. j';
+        global $rsvp_options;
+		?>
               <?php echo $before_widget; ?>
                   <?php if ( $title )
                         echo $before_title . $title . $after_title; ?>
@@ -192,7 +195,7 @@ $sql = "SELECT *, $wpdb->posts.ID as postID
 FROM `".$wpdb->prefix."rsvp_dates`
 JOIN $wpdb->posts ON ".$wpdb->prefix."rsvp_dates.postID = $wpdb->posts.ID
 WHERE datetime > CURDATE( ) AND $wpdb->posts.post_status = 'publish'
-ORDER BY datetime LIMIT 0, 10";
+ORDER BY datetime LIMIT 0, $limit";
 			  
 			  $results = $wpdb->get_results($sql,ARRAY_A);
 			  if($results)
@@ -201,12 +204,23 @@ ORDER BY datetime LIMIT 0, 10";
 			  foreach($results as $row)
 			  	{
 				if($ev[$row["postID"]])
-					$ev[$row["postID"]] .= ", ".date('M. j',strtotime($row["datetime"]) );
+					$ev[$row["postID"]] .= ", ".date($dateformat,strtotime($row["datetime"]) );
 				else
-					$ev[$row["postID"]] = '<a href="'.get_permalink($row["postID"]).'">'.$row["post_title"]."</a> ".date('M. j',strtotime($row["datetime"]) );
+					{
+					$ev[$row["postID"]] = date($dateformat,strtotime($row["datetime"]) );
+					$plink[$row["postID"]] = get_permalink($row["postID"]);
+					$evtitle[$row["postID"]] = $row["post_title"];  
+					}
 				}
-			  foreach($ev as $e)
-			  	echo "<li>$e</li>";
+			
+			//pluggable function widgetlink can be overridden from custom.php
+			
+			  foreach($ev as $id => $e)
+			  	echo "<li>".widgetlink($e,$plink[$id],$evtitle[$id])."</li>";
+				
+			if($rsvp_options["eventpage"])
+			  	echo '<li><a href="'.$rsvp_options["eventpage"].'">'.__("Go to Events Page",'rsvpmaker')."</a></li>";
+			
 			  echo "\n</ul>\n";
 			  }
 			  
@@ -219,14 +233,22 @@ ORDER BY datetime LIMIT 0, 10";
     function update($new_instance, $old_instance) {				
 	$instance = $old_instance;
 	$instance['title'] = strip_tags($new_instance['title']);
+	$instance['dateformat'] = strip_tags($new_instance['dateformat']);
+	$instance['limit'] = (int) $new_instance['limit'];
         return $instance;
     }
 
     /** @see WP_Widget::form */
     function form($instance) {				
         $title = esc_attr($instance['title']);
+		$limit = ($instance["limit"]) ? $instance["limit"] : 10;
+		$dateformat = ($instance["dateformat"]) ? $instance["dateformat"] : 'M. j';
         ?>
             <p><label for="<?php echo $this->get_field_id('title'); ?>"><?php _e('Title:'); ?> <input class="widefat" id="<?php echo $this->get_field_id('title'); ?>" name="<?php echo $this->get_field_name('title'); ?>" type="text" value="<?php echo $title; ?>" /></label></p>
+            <p><label for="<?php echo $this->get_field_id('limit'); ?>"><?php _e('Number to Show:'); ?> <input class="widefat" id="<?php echo $this->get_field_id('limit'); ?>" name="<?php echo $this->get_field_name('limit'); ?>" type="text" value="<?php echo $limit; ?>" /></label></p>
+
+            <p><label for="<?php echo $this->get_field_id('dateformat'); ?>"><?php _e('Date Format:'); ?> <input class="widefat" id="<?php echo $this->get_field_id('dateformat'); ?>" name="<?php echo $this->get_field_name('dateformat'); ?>" type="text" value="<?php echo $dateformat; ?>" /></label> (PHP <a target="_blank" href="http://us2.php.net/manual/en/function.date.php">date</a> format string)</p>
+
         <?php 
     }
 
@@ -245,9 +267,7 @@ function rsvpmaker_join($join) {
 
 function rsvpmaker_where($where) {
 
-global $wpdb;
-
-return " AND $wpdb->posts.post_type = 'event' AND ($wpdb->posts.post_status = 'publish' OR $wpdb->posts.post_status = 'private') AND datetime > CURDATE( )";
+return $where . " AND datetime > CURDATE( )";
 
 }
 
@@ -283,12 +303,21 @@ add_filter('posts_distinct', 'rsvpmaker_distinct' );
 
 $paged = (get_query_var('paged')) ? get_query_var('paged') : 1;
 
-$querystring = "post_type=event&paged=$paged";
+$querystring = "post_type=rsvpmaker&paged=$paged";
+if($atts["type"])
+	$querystring .= "&rsvpmaker-type=".$atts["type"];
+
 $wpdb->show_errors();
 query_posts($querystring);
 
 ob_start();
 
+if($atts["calendar"] || ($atts["format"] == "calendar") )
+	{
+	$atts["format"] = "calendar";
+	echo event_listing($atts);
+	}
+	
 if ( have_posts() ) {
 while ( have_posts() ) : the_post(); ?>
 
@@ -320,7 +349,7 @@ add_shortcode("rsvpmaker_upcoming","rsvpmaker_upcoming");
 function date_title( $title, $sep, $seplocation ) {
 global $post;
 global $wpdb;
-if($post->post_type == 'event')
+if($post->post_type == 'rsvpmaker')
 	{
 	// get first date associated with event
 	$sql = "SELECT datetime FROM ".$wpdb->prefix."rsvp_dates WHERE postID = $post->ID ORDER BY datetime";
