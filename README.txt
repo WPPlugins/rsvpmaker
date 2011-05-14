@@ -3,8 +3,8 @@ Contributors: davidfcarr
 Donate: http://www.rsvpmaker.com
 Tags: event, calendar, rsvp, custom post type, paypal
 Requires at least: 3.0
-Tested up to: 3.1
-Stable tag: 1.0
+Tested up to: 3.1.2
+Stable tag: 2.0
 
 Event scheduling and RSVP tracking.
 
@@ -14,11 +14,11 @@ RSVPmaker is an event scheduling and RSVP tracking plugin for WordPress, using t
 
 Site editors and administrators have the option to request RSVPs for any given event and specify an email address for notifications when someone responds. RSVP Reports can also be run from the administrator's dashboard.
 
-If a fee is to be charged for the event, RSVPMaker can collect payments online using PayPal (requires manual setup of a PayPal account and creation of a configuration file with API credentials).
+If a fee is to be charged for the event, RSVPMaker can collect payments online using PayPal (requires manual setup of a PayPal account and creation of a configuration file with API credentials). RSVP reports can be viewed through the admin user interface or downloaded to Excel. Download to Excel function now based on [PHPExcel](http://www.phpexcel.net/) library.
 
 [__RSVPmaker.com__](http://www.rsvpmaker.com/)
 
-Also available at [__RSVPmaker.com__](http://www.rsvpmaker.com/): a prototype of ChimpBlast plugin for sending event invites and other email broadcasts through the MailChimp broadcast email service.
+Related plugin: [__ChimpBlast__](http://wordpress.org/extend/plugins/chimpblast/) for sending event invites and other email broadcasts through the MailChimp broadcast email service.
 
 == Installation ==
 
@@ -65,9 +65,54 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
     See the GNU General Public License at <http://www.gnu.org/licenses/>.
 	
 	RSVPMaker also includes code derived from the PayPal NVP API software
-	development kit for PHP.
+	development kit for PHP and from the [PHPExcel](http://www.phpexcel.net/).
 
 == Changelog ==
+
+= 2.0 =
+
+Fixed code for downloading reports to Excel (again), this time based on the [PHPExcel](http://www.phpexcel.net/) library
+
+= 1.9.3 =
+
+* Fix to code for downloading reports to Excel (bundling of PEAR libraries)
+* Changed loading of translation domain.
+
+= 1.9.1 =
+
+* Tweak to handing of the loop within rsvpmaker_upcoming shortcode
+* Update to plugin url references using plugins_url() instead of constant
+
+= 1.9 =
+
+* Integrated ability to download reports to Excel (still based on PEAR Spreadsheet Writer, but you no longer have to download it separately).
+* Bug fixes and code cleanup.
+
+= 1.8 =
+
+Fixing translation files that were missing from svn
+
+= 1.7 =
+
+Bug fixes: display glitch, form spam filtering
+
+= 1.6 =
+
+Added by request: support for custom-fields and post_tag in the rsvpmaker content type. I understand this helps with WooThemes integratiton?
+
+= 1.3, 1.4, 1.5 =
+
+Bug fixes. Sorry
+
+= 1.2 =
+
+* Update to pluggable function rsvpmaker_profile_lookup - will now look up profile details of users who are logged in. Override to retrieve profile details from a member database or any other source.
+* Customizable security settings for RSVP Report.
+
+= 1.1 =
+
+* Bug fix for uninstall.php file.
+* Fixed display of events with no RSVP set.
 
 = 1.0 =
 

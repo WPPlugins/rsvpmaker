@@ -3,9 +3,9 @@
 /*
 Plugin Name: RSVPMaker
 Plugin URI: http://www.rsvpmaker.com
-Description: Schedule events and solicit RSVPs. The editor is built around the custom post types feature introduced in WP 3.0, so you get all your familiar post editing tools with a few extra options for setting dates and RSVP options. PayPal payments can be added with a little extra configuration. <a href="options-general.php?page=rsvpmaker-admin.php">Options</a> / <a href="edit.php?post_type=rsvpmaker&page=rsvpmaker_doc">Shortcode documentation</a>. If you wish to delete RSVPMaker, use the <a href="/wp-content/plugins/rsvpmaker/uninstall.php">uninstall script</a> in the plugin directory to remove database entries and custom tables.
+Description: Schedule events and solicit RSVPs. The editor is built around the custom post types feature introduced in WP 3.0, so you get all your familiar post editing tools with a few extra options for setting dates and RSVP options. PayPal payments can be added with a little extra configuration. <a href="options-general.php?page=rsvpmaker-admin.php">Options</a> / <a href="edit.php?post_type=rsvpmaker&page=rsvpmaker_doc">Shortcode documentation</a>. Note that if you delete RSVPMaker from the control panel, all associated data will be deleted automatically including contact info of RSVP respondents. To delete data more selectively, use the <a href="/wp-content/plugins/rsvpmaker/cleanup.php">cleanup utility</a> in the plugin directory.
 Author: David F. Carr
-Version: 1.0
+Version: 2.0
 Author URI: http://www.carrcommunications.com
 */
 
@@ -14,19 +14,15 @@ global $wp_version;
 if (version_compare($wp_version,"3.0","<"))
 	exit( __("RSVPmaker plugin requires WordPress 3.0 or greater",'rsvpmaker') );
 
-global $pagenow;
-global $post;
-if(($_GET["post_type"] == 'rsvpmaker') || ($post->post_type == 'rsvpmaker') || ($pagenow == 'plugins.php') )
-	{
-	//if we're on the admin page for adding a new event, or are editing or viewing an event, or are on the plugins activation page
-	$locale = get_locale();
-	$mofile = WP_PLUGIN_DIR . '/rsvpmaker/translation/rsvpmaker-' . $locale . '.mo';
-	load_textdomain('rsvpmaker',$mofile);
-	}
+$locale = get_locale();
+$mofile = WP_PLUGIN_DIR . '/rsvpmaker/translation/rsvpmaker-' . $locale . '.mo';
+load_textdomain('rsvpmaker',$mofile);
 
 $rsvp_options = get_option('RSVPMAKER_Options');
 
 //defaults
+if(!$rsvp_options["menu_security"])
+	$rsvp_options["menu_security"] = 'manage_options';
 if(!$rsvp_options["rsvp_to"])
 	$rsvp_options["rsvp_to"] = get_bloginfo('admin_email');
 if(!$rsvp_options["rsvp_confirm"])
@@ -52,9 +48,9 @@ include WP_PLUGIN_DIR."/rsvpmaker/rsvpmaker-admin.php";
 include WP_PLUGIN_DIR."/rsvpmaker/rsvpmaker-display.php";
 include WP_PLUGIN_DIR."/rsvpmaker/rsvpmaker-plugabble.php";
 
-add_action( 'init', 'create_post_type' );
+add_action( 'init', 'rsvpmaker_create_post_type' );
 
-function create_post_type() {
+function rsvpmaker_create_post_type() {
 
   register_post_type( 'rsvpmaker',
     array(
@@ -65,7 +61,7 @@ function create_post_type() {
         'new_item' => __( 'Events' ),
         'singular_name' => __( 'Event' )
       ),
-    'menu_icon' => WP_PLUGIN_URL.'/rsvpmaker/calendar.png',
+    'menu_icon' => plugins_url('/calendar.png',__FILE__),
 	'public' => true,
     'publicly_queryable' => true,
     'show_ui' => true, 
@@ -74,8 +70,8 @@ function create_post_type() {
     'capability_type' => 'post',
     'hierarchical' => false,
     'menu_position' => 5,
-    'supports' => array('title','editor','author','excerpt'),
-	'taxonomies' => array('rsvpmaker-type')
+    'supports' => array('title','editor','author','excerpt','custom-fields'),
+	'taxonomies' => array('rsvpmaker-type','post_tag')
     )
   );
 
