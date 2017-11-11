@@ -1,5 +1,12 @@
 // JavaScript Document
 jQuery(document).ready(function( $ ) {
+
+	$(document).on( 'click', '.nav-tab-wrapper a', function() {
+		$('section.rsvpmaker').hide();
+		$('section.rsvpmaker').eq($(this).index()).show();
+		return false;
+	});
+
   $(function() {
     var dialog;
  
@@ -12,74 +19,36 @@ jQuery(document).ready(function( $ ) {
 	var guestfield = '';
 	var checked = '';
 	var field = '';
-
-var newform = '<p><label>First Name:</label> [rsvpfield textfield="first" required="1"]</p>' +"\n" +
+	var name_email_hidden = $('#name_email_hidden').val();
+		
+if(name_email_hidden == 'hidden')
+	var newform = '[rsvpfield hidden="first" ][rsvpfield hidden="last"][rsvpfield hidden="email"]';
+else if(name_email_hidden == 'email_first')
+	var newform = '<p><label>Email:</label> [rsvpfield textfield="email" required="1"]</p>' +"\n" + '<p><label>First Name:</label> [rsvpfield textfield="first" required="1"]</p>' +"\n" +
+'<p><label>Last Name:</label> [rsvpfield textfield="last" required="1"]</p>'  +"\n";
+else
+	var newform = '<p><label>First Name:</label> [rsvpfield textfield="first" required="1"]</p>' +"\n" +
 '<p><label>Last Name:</label> [rsvpfield textfield="last" required="1"]</p>'  +"\n" +
 '<p><label>Email:</label> [rsvpfield textfield="email" required="1"]</p>' +"\n";
 
-if( $('#guest_phoneandtype').is(':checked') )
-	guestfield = ' guestfield="1" ';
-else
-	guestfield = '';
-
-var phoneandtype = '[rsvpprofiletable show_if_empty="phone"]'+"\n"+
-'<p><label>Phone:</label> [rsvpfield textfield="phone" size="20" '+guestfield+']</p>'+"\n"+
-'<p><label>Phone Type:</label> [rsvpfield selectfield="phonetype" options="Work Phone,Mobile Phone,Home Phone" '+guestfield+']</p>'+"\n"+ 
-'[/rsvpprofiletable]' +"\n";
+	guestfield = ' guestfield="' + $('#guest_phoneandtype').val()+'" ';
 
 var note = '<p>Note:<br />'+"\n"+'<textarea name="note" cols="60" rows="2" id="note">[rsvpnote]</textarea></p>';
-	var extra = $("#extra1").val().trim();
-	if(extra != '')
-		{
-		if( $('#guest_extra1').is(':checked') )
-			guestfield = ' guestfield="1" ';
-		else
-			guestfield = '';
-		if(extra.indexOf(':') != -1 )
-			{
-				radiosplit = extra.split(':');
-				label = radiosplit[0];
-				radiovalues = radiosplit[1].split(',');
-				checked = radiovalues[0].trim();
-				field = label.toLowerCase().replace(/[^a-z0-9]+/g,'_');
-				extras = extras.concat('<p class="'+ field +'"><label>'+label+'</label> [rsvpfield radio="'+field+'" options="'+ radiosplit[1] + '" checked="' + checked + '" '+ guestfield+ ']</p>'+"\n");
-			}
-		else
-			{
-			field = extra.toLowerCase().replace(/[^a-z0-9]+/g,'_');
-		extras = extras.concat('<p class="'+ field +'"><label>'+extra+'</label> [rsvpfield textfield="'+field+'" '+ guestfield+ ']</p>'+"\n");
-			}
-		}
-	var extra = $("#extra2").val().trim();
-	if(extra != '')
-		{
-		if( $('#guest_extra1').is(':checked') )
-			guestfield = ' guestfield="1" ';
-		else
-			guestfield = '';
-		if(extra.indexOf(':') != -1 )
-			{
-				radiosplit = extra.split(':');
-				label = radiosplit[0];
-				radiovalues = radiosplit[1].split(',');
-				checked = radiovalues[0].trim();
-				field = label.toLowerCase().replace(/[^a-z0-9]+/g,'_');
-				extras = extras.concat('<p class="'+ field +'"><label>'+label+'</label> [rsvpfield radio="'+field+'" options="'+ radiosplit[1] + '" checked="' + checked + '" '+ guestfield+ ']</p>'+"\n");
-			}
-		else
-			{
-			field = extra.toLowerCase().replace(/[^a-z0-9]+/g,'_');
-		extras = extras.concat('<p class="'+ field +'"><label>'+extra+'</label> [rsvpfield textfield="'+field+'" '+ guestfield+ ']</p>'+"\n");
-			}
-		}
+var extrafields = $("#extrafields").val();
 
-	var extra = $("#extra3").val().trim();
+for(i=1; i <= extrafields; i++)
+{
+	var extra = $("#extra" + i).val().trim();
+	var type = $("#type" + i + ' option:selected').text();
+	if(type == 'text')
+		type = 'textfield';
 	if(extra != '')
 		{
-		if( $('#guest_extra1').is(':checked') )
-			guestfield = ' guestfield="1" ';
+		guestfield = ' guestfield="' + $('#guest' + i).val() + '" ';
+		if( $('#private' + i).is(':checked') )
+			private = ' private="1" ';
 		else
-			guestfield = '';
+			private = ' private="0" ';			
 		if(extra.indexOf(':') != -1 )
 			{
 				radiosplit = extra.split(':');
@@ -87,17 +56,16 @@ var note = '<p>Note:<br />'+"\n"+'<textarea name="note" cols="60" rows="2" id="n
 				radiovalues = radiosplit[1].split(',');
 				checked = radiovalues[0].trim();
 				field = label.toLowerCase().replace(/[^a-z0-9]+/g,'_');
-				extras = extras.concat('<p class="'+ field +'"><label>'+label+'</label> [rsvpfield radio="'+field+'" options="'+ radiosplit[1] + '" checked="' + checked + '" '+ guestfield+ ']</p>'+"\n");
+				extras = extras.concat('<p class="'+ field +'"><label>'+label+'</label> [rsvpfield '+type+'="'+field+'" options="'+ radiosplit[1] + '" checked="' + checked + '" '+ guestfield+ ' ' + private + ']</p>'+"\n");
 			}
 		else
 			{
 			field = extra.toLowerCase().replace(/[^a-z0-9]+/g,'_');
-		extras = extras.concat('<p class="'+ field +'"><label>'+extra+'</label> [rsvpfield textfield="'+field+'" '+ guestfield+ ']</p>'+"\n");
+		extras = extras.concat('<p class="'+ field +'"><label>'+extra+'</label> [rsvpfield textfield="'+field+'" '+ guestfield+ ' ' + private + ']</p>'+"\n");
 			}
 		}
+}
 
-	if( $('#phoneandtype').is(':checked') )
-		newform = newform.concat(phoneandtype);
 	if(extras != '')
 		newform = newform.concat(extras);
 	if( $('#guests').is(':checked') )
@@ -193,4 +161,40 @@ $.post(
     });
   });
 
+  $( function() {
+ $("#datepicker0, #datepicker1, #datepicker2, #datepicker3, #datepicker4, #datepicker5").datepicker(
+{
+      showOn: "button",
+      buttonImage: "../wp-content/plugins/rsvpmaker/datepicker.gif",
+      buttonImageOnly: true,
+      buttonText: "Select date",
+	  dateFormat: "yy-mm-dd", 
+    onSelect: function()
+    { 
+        var count = $(this).attr('id').replace('datepicker','');
+		var dateObject = $(this).datepicker('getDate'); 
+		$('#day'+count+' option[value="'+ dateObject.getDate() +'"]').attr("selected", "selected");
+		$('#year'+count+' option[value="'+ dateObject.getFullYear() +'"]').attr("selected", "selected");
+		$('#month'+count+' option[value="'+ (dateObject.getMonth() + 1) +'"]').attr("selected", "selected");
+		return false;
+    }
+});
+  } );
+
+$( document ).on( 'click', '.rsvpmaker-notice .notice-dismiss', function () {
+	// Read the "data-notice" information to track which notice
+	// is being dismissed and send it via AJAX
+	var type = $( this ).closest( '.rsvpmaker-notice' ).data( 'notice' );
+	// Make an AJAX call
+	// Since WP 2.8 ajaxurl is always defined in the admin header and points to admin-ajax.php
+	$.ajax( ajaxurl,
+	  {
+		type: 'POST',
+		data: {
+		  action: 'rsvpmaker_dismissed_notice_handler',
+		  type: type,
+		}
+	  } );
+  } );		
+	
 });

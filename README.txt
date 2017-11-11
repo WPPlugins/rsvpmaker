@@ -6,32 +6,47 @@ Donate link: http://rsvpmaker.com/
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Requires at least: 3.0
-Tested up to: 4.5.3
-Stable tag: 4.0
+Tested up to: 4.9
+Stable tag: 5.0
 
-Event scheduling and RSVP tracking.
+Schedule events, send invitations, track RSVPs, and collect PayPal payments.
 
 == Description ==
 
-RSVPMaker is an event scheduling and RSVP tracking plugin for WordPress. Use it to organize seminars, speaking events, or parties. If a fee is to be charged for the event, RSVPMaker can collect payments online using PayPal -- with [simplified integration, new for 2016](http://rsvpmaker.com/blog/2016/02/23/simplified-paypal-setup/).
+RSVPMaker is an event scheduling and RSVP tracking plugin for WordPress. Use it to:
 
-NEW: RSVPMaker 4.0 adds an integrated broadcast email utility for sending event invitations and other messages to MailChimp lists, website members, or people who RSVPed to a current or past event. This includes support for scheduled emails and newsletters to be broadcast on a recurring basis, such as roundups of events. The RSVPMaker Mailer replaces ChimpBlast (previously released as a companion plugin) and is updated to support version 3.0 of the MailChimp API. If you are not a MailChimp user, you can still send messages to website members and event attendees using this tool.
+* Schedule and promote events of all sorts: conferences, classes, seminars, speaking events, parties and weddings are a few common uses.
+* Promote your event on social media and send out email list invitations using the integration with MailChimp.
+* Register attendees, prompting them to enter whatever information you need, including the names of guests.
+* Collect money using PayPal.
+* Create webinars and other online events leveraging free resources like the YouTube Live service.
 
-https://www.youtube.com/watch?v=Qgp4Ugr-n_Q
+https://www.youtube.com/watch?v=a85yK-yCBOg
 
-With the new [support for Google Hangouts on Air](http://rsvpmaker.com/hangouts), RSVPMaker can also be a low-budget/no budget option for organizing webinars and other online events. That's how we are supporting a current series of [RSVPMaker webinars](http://rsvpmaker.com/webinars/) - sign up for one or watch a replay.
+Creating and Managing Events
 
-Site editors and administrators have the option to request RSVPs for any given event and specify an email address for notifications when someone responds. RSVP Reports can also be run from the administrator's dashboard.
+RSVPMaker events are created and edited just like blog posts in the WordPress editor, with the addition of parameters like event date (so the items can be listed chronologically and displayed on a calendar grid). Turning on the RSVP function displays additional options for sending email notifications, customizing confirmation and reminder messages, and setting a price or prices if you will be requesting online payments via PayPal.
 
-For events that follow a recurring schedule, such as First Monday or Every Friday, you can set up a template that allows you to add multiple events along the projected schedule using the boilerplate details from the template. You still have the flexibility to customize individual events. For example, you might book a series of monthly events for the year and add the names of speakers or agenda details as you go along.
+RSVP reports can be viewed on the administrator's dashboard or downloaded as spreadsheets.
 
-You can download reports in a basic spreadsheet format (CSV). With the addition of the [RSVPMaker Excel](http://wordpress.org/extend/plugins/rsvpmaker-excel) plugin, they can also be downloade in an Excel format with a little nicer formatting - uses functions from the [PHPExcel](http://www.phpexcel.net/) library.
+If you hold events on a recurring schedule, such as First Monday or Every Friday, you can define a template with the boilerplate details and quickly generate multiple entries that follow that schedule. Individual event posts can still be customized. For example, you might book a series of monthly events for the year and add the names of speakers or agenda details as you go along.
+
+In addition to being useful for event invitations, the MailChimp integration can be used to generate newsletters incorporating roundups of upcoming events and recent blog posts.
 
 [__RSVPMaker.com__](http://www.rsvpmaker.com/)
+[RSVPMaker on GitHub](https://github.com/davidfcarr/rsvpmaker)
 
-Extension: [RSVPMaker for Toastmasters](http://wordpress.org/extend/plugins/rsvpmaker-for-toastmasters) provides meeting management for public speakeing and leadership development clubs that are part of Toastmasters International.
+Extensions:
+
+[RSVPMaker for Toastmasters](http://wordpress.org/plugins/rsvpmaker-for-toastmasters) provides meeting management for public speaking and leadership development clubs that are part of Toastmasters International.
+
+[RSVPMaker Volunteer Roles](https://wordpress.org/plugins/rsvpmaker-volunteer-roles/) Sign up people to fill specific roles at an event.
+
+[RSVPMaker Excel](http://wordpress.org/plugins/rsvpmaker-excel) lets you download RSVP reports in Excel for nicer formatting than you get with the CSV output. Uses functions from the [PHPExcel](http://www.phpexcel.net/) library.
 
 Translations:
+
+Dutch: Els van der Zalm
 
 Spanish: Andrew Kurtis, [__WebHostingHub__](http://www.webhostinghub.com/)
 
@@ -99,6 +114,282 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
 	development kit for PHP.
 
 == Changelog ==
+
+= 5.0 =
+
+* Better / more consistent formatting for Show in My Timezone
+* Tested for WordPress 4.9
+
+= 4.9.8 =
+
+* Adding support for post_type attribute in rsvpmaker_timed shortcode
+
+= 4.9.7 =
+
+* bug fix for rsvpmaker_next shortcode
+* check to make sure function exists before calling rsvpmaker_recaptcha_output (not loaded for older PHP versions)
+
+= 4.9.5 =
+
+* Updates to the rsvpmaker_timed shortcode, including the addition of a post_id attribute (post_id="123" will insert headline and body of the post with the ID 123). You can also include a style attribute for CSS wrapper code such as a border, padding, and background color for the block. If no post_id is specified, the output will be all the content from the start tag to the end tag. With a post_id, no end tag is required. Include the attributes start and/or end to specify a start or end time for the display of a post, for example start="2017-11-01 07:00" end="2017-12-31 23:00" or start="November 1, 2017" end="December 31, 2017 11 pm"
+* The style attribute now also works with the rsvpmaker_one shortcode. Fixed it so you can specify something like [rsvpmaker_one post_id="next" one_format="compact"] and the one_format attribute will be respected. (In the last release, specifying "next" instead of a number would always output the full post).
+
+= 4.9.4 =
+
+* Fixes to RSVP Mailer functions for setting up email design templates, pulling content from the blog or calendar.
+
+= 4.9.3 =
+
+* Better organization of the RSVPMaker settings screen, divided into tabs
+
+= 4.9.2 =
+
+* Option to have RSVPMaker calculate event fees, even if you haven't set up an online payment service. This "Cash or Custom" option also allows you to add a custom payment gateway.
+* Added hook for custom payment methods, 'rsvpmaker_cash_or_custom' action [documentation](https://rsvpmaker.com/blog/2017/10/18/adding-custom-payment-gateway-rsvpmaker/)
+
+= 4.9.1 =
+
+* Changed the way the "additional editors" function works, if activated in settings. This allows users with authoring but not editing rights to share the right to edit an RSVPMaker event or all the events based on a particular template. To make this work more reliably, the author ID # on the post is now changed when another authorized user (designated by the original author) updates the post.
+* Events embedded in a post or page using the rsvpmaker_one shortcode can now be set to automatically stop displaying when the event date is past.
+* Added new RSVP Mailer options for sending to all past event attendees or all who registered within a specified timeframe.
+
+= 4.9 =
+
+* Test for PHP version before loading code that requires namespace support (introduced in PHP 5.3). Required for ReCaptcha library.
+
+= 4.8.9 =
+
+* Added embed_dateblock shortcode
+* Bug fix, properly removing calendar sql filter
+* Bug fix, css for admin screens
+
+= 4.8.8 =
+
+* Event templates can now be set to let RSVPMaker automatically add dates to the end of the specified schedule
+* Fixed a bug with the recording of timeslot signups (often used to enroll volunteers for specific shifts)
+
+= 4.8.7 =
+
+* Adding support for Google ReCaptcha by incorporating Google's PHP library
+
+= 4.8 =
+
+* Never show "0 signed up so far" (start at 1)
+* Checkbox for pages to supress the display of page menu on the front end. Intended as a simple way of turning a full width page template into a landing page, reducing temptation for visitors to click away rather than completing a call to action such as registering for an event embedded in the page.
+
+= 4.7.9 =
+
+* Changed defaults, such as number of days listed on calendar page, to match most common usage.
+* Added a button for inserting a single event on a page, covering variations to show full event with button or form, form only, or button only. Useful for building landing pages promoting one or more events.
+
+= 4.7.8 =
+
+* Fix for email lookup on multisite
+
+= 4.7.7 =
+
+* Fixed lookup of contact info based on email. Also checks for prior rsvps for the current event.
+
+= 4.7.6 =
+
+* Fixing bug in the tracking of "private data on file"
+
+= 4.7.5 =
+
+* Try to minimize duplicate RSVPs by searching RSVP list by email address, as the user is typing their email address into the form. On match, they are prompted to update their existing registration rather than adding a new one.
+* Option to turn off email confirmations
+
+= 4.7.4 =
+
+* Factoring out anonymous function call (fails on older versions of PHP)
+
+= 4.7.3 =
+
+* Fix for bug overwriting $_GET["page"] on admin screens
+
+= 4.7.2 =
+
+* Improvements to clone event / create template from event functions
+* Fix to prevent other plugins from modifying the mce editor on reminders editor page
+
+= 4.7.1 =
+
+* Fix to rsvpmaker_upcoming display so doesn't show "No events listed" when future events out of date range
+* Meeting durations of 10-55 minutes now supported in dropdown; 15 minute increments after 1 hour
+
+= 4.7 =
+
+* Fix conflict with Jetpack
+
+= 4.6.9 =
+
+* Cleanup of utility functions.
+
+= 4.6.8 =
+
+* RSVP form fields can now be set to appear only on the guest form, not on the main RSVP form. Previously, all fields appeared on the main form and only displaying them on the guest form was optional.
+
+= 4.6.7 =
+
+Tweaks for compatibility with PHP 7
+
+= 4.6.4 =
+
+* Notification Templates screen, which appears under RSVP Mailer on the admin dashboard, lets you customize notification and confirmation messages and the information to be included in them. For example, if you want to use the word Registration rather than RSVP in your subject line, or remove the Update RSVP button from confirmation messages, you can now do so.
+* Tagged a few front-end translation strings that had been missed previously.
+
+= 4.6.3 =
+
+* RSVP Report now lets you see details for multiple upcoming or recent events
+
+= 4.6 =
+
+* Tweak to More Events link
+
+= 4.5.9 =
+
+* Improved navigation for archive pages.
+
+= 4.5.6 =
+
+* Fix for volunteer slots signups.
+
+= 4.5.5 =
+
+* New action 'rsvp_recorded' passes and array that you can log or process with your own add_action hook
+* Bug fix for changing time format
+
+= 4.5.2 =
+
+* Support for creating a webinar landing page for something other than YouTube Live.
+* Added filter for data copied from template to individual posts during updates.
+
+= 4.5.1 =
+
+* Fix for copying metadata from template, plus another random bug
+
+= 4.4.9 =
+
+* Fix for UTF-8 encoding of non-English characters in strftime output
+
+= 4.4.8 =
+
+* Fix for event_listing shortcode
+* Tweaks to get_future_events and get_past_events functions
+
+= 4.4.7 =
+
+* Change coding for date display to work in other locales (PHP strftime instead of date)
+
+= 4.4.6 =
+
+* Integration with WP Simple Pay Lite for Stripe (should also work with Pro version), making Stripe payment service an alternative to PayPal. Requires that your site (or at least the event page) be secured via SSL
+* Fix to numbering for guest blanks
+
+= 4.4.4 =
+
+Tweaks to the system for scheduled reminder / follow up messages. Plus some overdue code cleanup.
+
+= 4.4.1 =
+
+Added option to show timezone conversion. Uses JavaScript to convert from UTC time to local time, according to the settings on the user's computer. Useful for online events such as webinars with a worldwide audience.
+
+= 4.3.9 =
+
+* Updated system for managing YouTube Live webinars through RSVPMaker, now automatically generates model landing page plus confirmation, reminder, and follow up messages that you can use as a starting point. When you view an event or a landing page in the editor, navigation links make it easier to navigate between the two, or to the related confirmation and reminder messages.
+* Confirmation and reminder messages are now displayed in the RSVPMailer email template. If you have several templates, you can designate which one should be used for these transactional messages.
+* Registration can be required to view the landing page containing the YouTube Live player. If people register to watch a replay, they will get whatever series of follow up messages you created for the original event. So if a follow up message was supposed to go out two hours after the live event, replay viewers will get that message two hours after watching the replay.
+* \[ylchat\] shortcode now automatically stops outputting the iframe for the YouTube Live chat associated with the video feed when it is no longer available after the program. This prevents people from seeing what looks like an error if they view the replay. Now instead of supporting an attribute asking for the time when the feed should be deactivated, the only supported attribute is a note field for a message to be displayed over the chat box. Example: \[ylchat note="Enter your questions below"\]
+
+= 4.3.8 =
+
+* Styling tweaks to avoid conflicts with Twentyseventeen (and probably other themes)
+* New shortcode: \[rsvpmaker_one post_id="10"\] displays a single event post with ID 10. Shows the complete form unless the attribute showbutton="1" is set
+* New shortcode: \[rsvpmaker_form post_id="10"\] displays just the form associated with an event (ID 10 in this example. Could be useful for embedding the form in a landing page that describes the event but where you do not want to include the full event content.
+
+= 4.3.7 =
+
+YouTube Live webinar setup help on reminders page
+
+= 4.3.5 =
+
+Tweak to PayPal code
+
+= 4.3.4 =
+
+Tweak to localization/translation code.
+
+= 4.3.3 =
+
+Notification to make sure timezone is set properly.
+
+= 4.3.2 =
+
+* Improved event post previews on Facebook by adding event date to the end of the title. RSPMaker now outputs its own og:title Facebook Open Graph metadata (on by default, but can be turned off in settings if this interferes with other SEO plugins).
+* New shortcode, \[rsvpmaker_next\], displays just the next scheduled event. If the type attribute is set, that becomes the next event of that type. Example: \[rsvpmaker_next type="webinar"\]. Also, this displays the complete form rather than the RSVP Now! button unless showbutton="1" is set.
+* When embedding a YouTube Live stream in a page or post of your WordPress site, you can use the shortcode \[ylchat\] to embed the associated comment stream (which can be used to take questions from the audience). This extracts the video ID from the YouTube link included in the page and constructs the iframe for the chat window, according to Google's specifications. You can add attributes for width and height to override the default values (100% wide x 200 pixels tall). To make the comments box stop displaying after the end time for the webinar, use the attribute until as in \[ylchat until="January 30, 2017 8 pm"\] or \[ylchat until="2017-01-30 20:00:00"\]
+
+= 4.3 =
+
+Made sure all metadata, including pricing, is copied from event templates to individual events.
+
+= 4.2.8 =
+
+Fixes to captcha, date encoding in post slug
+
+= 4.2.7 =
+
+* Option for RSVP attendees to cancel when RSVPs are closed (max attendees threshhold met)
+* Number of guests added limited according to max attendees setting
+
+= 4.2.5 =
+
+* Tracking of email unsubscribes for local email broadcasts (to members and event attendees). Will also unsubscribe email address from the default MailChimp list, if set.
+
+= 4.2.4 =
+
+* Option to have calendar grid display week starting on Monday rather than Sunday (add attribute weekstart="Monday" to rsvpmaker_upcoming or rsvpmaker_calendar shortcodes)
+* Tweaks to mailer. For email to website members or event attendees, default is now to use from email of logged in user rather than email address specified for use with MailChimp.
+
+= 4.2.3 =
+
+* Improvements to RSVP form builder. Better round trip handling of additional fields added.
+* Bug fix to code the encodes date into permalink.
+
+= 4.2 =
+
+* RSVPMaker Events widget can now be set to only show events of a specific type (event types are a taxonomy similar to post categories). Example: only show events of the type Featured, rather than all upcoming events.
+* New RSVPMaker Events By Type widget shows a listing of the types you have established, with a count of the upcoming events for each.
+
+= 4.1.8 =
+
+Update for better compatibility with SMTP plugins and the SendGrid plugin.
+
+= 4.1.7 =
+
+Adding JQuery datepicker calendar widget (longtime wishlist item, finally got it working)
+
+= 4.1.6 =
+
+* Added rich text editor for Editor's Note on scheduled email broadcasts.
+* Fixes to content import for email broadcasts and iCal appointment reminder.
+
+= 4.1.5 =
+
+* Code updated for translation
+* Mailer now provides an equivalent of the WordPress YouTube embed (displays the YouTube preview image for a video with a link to the YouTube address for that content)
+* Bug fixes to mailer function
+
+= 4.1.4 =
+
+* Additional options for scheduled email.
+* Set a condition that has to be met for the message to be sent (example: roundup of events shouldn't be sent if there are currently no future events listed).
+* Making it easier to see which posts have scheduled broadcasts and for what time.
+
+= 4.1.3 =
+
+* More options for adding an Editors Note to a scheduled email newsletter (can be based on an excerpt from a sselected blog post).
+* Option to send a preview version of a scheduled email 1 to 24 hours prior to the scheduled broadcast time.
 
 = 4.0 =
 

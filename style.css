@@ -1,3 +1,19 @@
+h1.rsvpmaker-entry-title {
+margin-bottom: 0.1em;
+}
+
+form#rsvpmaker_jumpform {
+	clear: both;
+	padding-top: 10px;
+	padding-bottom: 10px;
+}
+input.jump {
+	width: 8em;
+	display: inline;
+}
+.rsvpmaker_nav {
+float: right;
+}
 p.rsvpmeta {
 font-size: small;
 }
@@ -128,8 +144,15 @@ font-weight:normal;
 .rsvpcalendar_buttons a img, .rsvpcalendar_buttons img {
 display: inline;
 }
+div.rsvpcalendar_buttons {
+margin-top: 5px;
+}
 div.guest_blank {
 margin-top: 20px;
+}
+.rsvpmaker-compact-title {
+	font-weight: bold;
+	font-size: large;
 }
 
 

@@ -8,12 +8,14 @@ header("Content-type: image/png");
 $im = imagecreatetruecolor(170, 60);
 
 $length=5;
-$possible = '23456789bcdfghjkmnprstvwxyz';
-$i = 0;
-while ($i < $length) {
-$string .= substr($possible, mt_rand(0, strlen($possible)-1), 1);
-$i++;
-}
+ $possible = '23456789bcdfghjkmnprstvwxyz';
+ $i = 0;
+ //doublecheck +$string='';
+ $string='';
+ while ($i < $length) {
+ $string .= substr($possible, mt_rand(0, strlen($possible)-1), 1);
+ $i++;
+ }
 /*
 Now for the GD stuff, for ease of use lets create
 the image from a background image.
@@ -46,19 +48,18 @@ $num=rand(0, 150);
 return $num;
 }
 function randomline($im,$line){
-imageline($im,newNum(),newNum(),newNum(),newNum(),$line);
-}
-for ($i = 0; $i <= rand(40,50); $i++) {
-randomline($im,$line);
-}
-
-// The text to draw
-$text = $string; //'Testing...';
-// Replace path by your own font path
-$font = 'Acidic.ttf';
-
-// Add some shadow to the text
-//imagettftext($im, 20, 0, 11, 21, $grey, $font, $text);
+ imageline($im,newNum(),newNum(),newNum(),newNum(),$line);
+ }
+ for ($i = 0; $i <= rand(40,50); $i++) {
+-randomline($im,$line);
++randomline($im,$color);
+ }
+ 
+ // The text to draw
+ $text = $string; //'Testing...';
+ // Replace path by your own font path
+-$font = 'Acidic.ttf';
++$font = './Acidic.ttf';
 
 // Add the text
 imagettftext($im, 40, 5, 3, 50, $textcolor, $font, $text);

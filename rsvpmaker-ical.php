@@ -15,9 +15,9 @@ fix_timezone();
 $start_ts = strtotime($datetime);
 $duration_ts = (empty($duration)) ? strtotime($datetime . ' +1 hour') : strtotime($duration);
 $hangout = get_post_meta($post->ID, '_hangout',true);
-$desc = '';
+$description = '';
 if(!empty($hangout))
-	$description = "Google Hangout: ".$hangout."\n";
+	$description .= "Google Hangout: ".$hangout."\n";
 $description .= "Event info: " . get_permalink($post->ID);
 $summary = $post->post_title;
 $venue = 'See: '. get_permalink($post->ID);
