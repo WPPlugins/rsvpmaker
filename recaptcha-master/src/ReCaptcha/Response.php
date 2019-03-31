@@ -29,92 +29,94 @@ namespace ReCaptcha;
 /**
  * The response returned from the service.
  */
-class Response {
+class Response
+{
+    /**
+     * Success or failure.
+     * @var boolean
+     */
+    private $success = false;
 
-	/**
-	 * Success or failure.
-	 *
-	 * @var boolean
-	 */
-	private $success = false;
+    /**
+     * Error code strings.
+     * @var array
+     */
+    private $errorCodes = array();
 
-	/**
-	 * Error code strings.
-	 *
-	 * @var array
-	 */
-	private $errorCodes = array();
+    /**
+     * The hostname of the site where the reCAPTCHA was solved.
+     * @var string
+     */
+    private $hostname;
 
-	/**
-	 * The hostname of the site where the reCAPTCHA was solved.
-	 *
-	 * @var string
-	 */
-	private $hostname;
+    /**
+     * Build the response from the expected JSON returned by the service.
+     *
+     * @param string $json
+     * @return \ReCaptcha\Response
+     */
+    public static function fromJson($json)
+    {
+        $responseData = json_decode($json, true);
 
-	/**
-	 * Build the response from the expected JSON returned by the service.
-	 *
-	 * @param string $json
-	 * @return \ReCaptcha\Response
-	 */
-	public static function fromJson( $json ) {
-		$responseData = json_decode( $json, true );
+        if (!$responseData) {
+            return new Response(false, array('invalid-json'));
+        }
 
-		if ( ! $responseData ) {
-			return new Response( false, array( 'invalid-json' ) );
-		}
+        $hostname = isset($responseData['hostname']) ? $responseData['hostname'] : null;
 
-		$hostname = isset( $responseData['hostname'] ) ? $responseData['hostname'] : null;
+        if (isset($responseData['success']) && $responseData['success'] == true) {
+            return new Response(true, array(), $hostname);
+        }
 
-		if ( isset( $responseData['success'] ) && $responseData['success'] == true ) {
-			return new Response( true, array(), $hostname );
-		}
+        if (isset($responseData['error-codes']) && is_array($responseData['error-codes'])) {
+            return new Response(false, $responseData['error-codes'], $hostname);
+        }
 
-		if ( isset( $responseData['error-codes'] ) && is_array( $responseData['error-codes'] ) ) {
-			return new Response( false, $responseData['error-codes'], $hostname );
-		}
+        return new Response(false, array(), $hostname);
+    }
 
-		return new Response( false, array(), $hostname );
-	}
+    /**
+     * Constructor.
+     *
+     * @param boolean $success
+     * @param array $errorCodes
+     * @param string $hostname
+     */
+    public function __construct($success, array $errorCodes = array(), $hostname = null)
+    {
+        $this->success = $success;
+        $this->errorCodes = $errorCodes;
+        $this->hostname = $hostname;
+    }
 
-	/**
-	 * Constructor.
-	 *
-	 * @param boolean $success
-	 * @param array   $errorCodes
-	 * @param string  $hostname
-	 */
-	public function __construct( $success, array $errorCodes = array(), $hostname = null ) {
-		$this->success    = $success;
-		$this->errorCodes = $errorCodes;
-		$this->hostname   = $hostname;
-	}
+    /**
+     * Is success?
+     *
+     * @return boolean
+     */
+    public function isSuccess()
+    {
+        return $this->success;
+    }
 
-	/**
-	 * Is success?
-	 *
-	 * @return boolean
-	 */
-	public function isSuccess() {
-		return $this->success;
-	}
+    /**
+     * Get error codes.
+     *
+     * @return array
+     */
+    public function getErrorCodes()
+    {
+        return $this->errorCodes;
+    }
 
-	/**
-	 * Get error codes.
-	 *
-	 * @return array
-	 */
-	public function getErrorCodes() {
-		return $this->errorCodes;
-	}
-
-	/**
-	 * Get hostname.
-	 *
-	 * @return string
-	 */
-	public function getHostname() {
-		return $this->hostname;
-	}
+    /**
+     * Get hostname.
+     *
+     * @return string
+     */
+    public function getHostname()
+    {
+      return $this->hostname;
+    }
 }

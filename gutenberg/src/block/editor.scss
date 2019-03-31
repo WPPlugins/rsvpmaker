@@ -5,25 +5,19 @@
  * which makes it higher in priority.
  */
 
-.wp-block-rsvpmaker-upcoming, .wp-block-rsvpmaker-event, .wp-block-rsvpmaker-next-events, .wp-block-rsvpmaker-rsvpdateblock, .wp-block-rsvpmaker-placeholder, .schedule-placeholder, .wp-block-rsvpmaker-countdown {
+.wp-block-rsvpmaker-upcoming, .wp-block-rsvpmaker-event  {
   background: #ddd;
   border: 0.2rem solid $black;
   color: $black;
   margin: 0 auto;
   max-width: 740px;
-  padding: 1rem;
-}
-.wp-block-rsvpmaker-countdown form {
-	height: 400px;
+  padding: 2rem;
 }
 .wp-block-rsvpmaker-upcoming label, .wp-block-rsvpmaker-event label {
 	display: block;
 	width: 200px;
 	float: left;
 	margin-right: 10px;
-}
-.wp-block-rsvpmaker-emailguestsignup label {
-	display: block;
 }
 .wp-block-rsvpmaker-limited {
 	border: thin dotted #000;
@@ -36,7 +30,7 @@
 
 .wp-block-rsvpmaker-formfield label,
 .wp-block-rsvpmaker-formselect label,
-.wp-block-rsvpmaker-formradio label
+.wp-block-rsvpmaker-formradio label,
 {
 display: inline-block;
 width: 25%;
@@ -50,37 +44,4 @@ max-width: 70%
 }
 textarea {
 width: 90%;
-}
-div.guestnote {
-	font-size: small;
-	padding: 5px;
-	background-color: #eee;
-	margin-left:15px;
-	margin-right: 15px;
-}
-.rsvpmaker_toggles {
-	padding-top: 5px;
-	padding-bottom: 5px;
-}
-
-.sked_frequency {
-	width: 45%;
-	float: left;
-}
-
-.rsvpmenu-custom {
-	padding-left: 10px;
-}
-
-select {
-	height: 2em;
-	padding: 5px;
-}
-option {
-	height: 1.5em;
-	padding: 5px;
-}
-
-.rsvpcalendar_buttons img {
-	display: inline-block;
 }

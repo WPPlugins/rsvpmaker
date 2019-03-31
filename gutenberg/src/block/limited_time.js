@@ -5,17 +5,17 @@
 
 const { __ } = wp.i18n;
 const { registerBlockType } = wp.blocks;
-const { InnerBlocks, RichText } = wp.blockEditor;
+const { RichText } = wp.editor;
 const { Fragment } = wp.element;
-const { BlockControls } = wp.editor;
+const { InnerBlocks, BlockControls } = wp.editor;
 const { Component } = wp.element;
-const { InspectorControls } = wp.blockEditor;
+const { InspectorControls } = wp.editor;
 const { PanelBody, DateTimePicker, SelectControl } = wp.components;
 
 registerBlockType( 'rsvpmaker/limited', {
 	title: ( 'Limited Time Content (RSVPMaker)' ), // Block title.
 	icon: 'admin-comments', 
-	category: 'rsvpmaker',
+	category: 'layout',
 	keywords: [
 		( 'Expiration' ),
 		( 'Start Time' ),
@@ -72,7 +72,6 @@ attributes: {
 class TimeInspector extends Component {
 
 	render() {
-		
 		const { attributes, setAttributes, className } = this.props;
 		return (
 			<InspectorControls key="inspector">
@@ -107,6 +106,15 @@ class TimeInspector extends Component {
 						/>
 			{(attributes.end_on > 0) && (
 			 <div id="endtime">
+					<SelectControl
+							label={ __( 'Delete or Hide Expired Content', 'rsvpmaker' ) }
+							value={ attributes.delete_expired }
+							onChange={ ( delete_expired ) => setAttributes( { delete_expired } ) }
+							options={ [
+								{ value: 0, label: __( 'Hide', 'rsvpmaker' ) },
+								{ value: 1, label: __( 'Delete', 'rsvpmaker' ) },
+							] }
+						/>
 		<DateTimePicker
 		    is12Hour={ true }
 		    currentDate={ attributes.end }
@@ -114,15 +122,6 @@ class TimeInspector extends Component {
 		    />
 			</div>
 			 )}
-			 <SelectControl
-				label={ __( 'Delete or Hide Expired Content', 'rsvpmaker' ) }
-				value={ attributes.delete_expired }
-				onChange={ ( delete_expired ) => setAttributes( { delete_expired } ) }
-				options={ [
-					{ value: 0, label: __( 'Hide', 'rsvpmaker' ) },
-					{ value: 1, label: __( 'Delete', 'rsvpmaker' ) },
-				] }
-				/>
 				</PanelBody>
 			</InspectorControls>
 		);

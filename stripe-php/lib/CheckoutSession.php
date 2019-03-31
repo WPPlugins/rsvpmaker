@@ -11,10 +11,10 @@ namespace Stripe;
  *
  * @package Stripe
  */
-class CheckoutSession extends ApiResource {
+class CheckoutSession extends ApiResource
+{
 
+    const OBJECT_NAME = "checkout_session";
 
-	const OBJECT_NAME = 'checkout_session';
-
-	use ApiOperations\Create;
+    use ApiOperations\Create;
 }
