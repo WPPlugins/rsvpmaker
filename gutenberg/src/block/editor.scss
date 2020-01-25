@@ -5,13 +5,13 @@
  * which makes it higher in priority.
  */
 
-.wp-block-rsvpmaker-upcoming, .wp-block-rsvpmaker-event  {
+.wp-block-rsvpmaker-upcoming, .wp-block-rsvpmaker-event, .wp-block-rsvpmaker-rsvpdateblock, .wp-block-rsvpmaker-placeholder  {
   background: #ddd;
   border: 0.2rem solid $black;
   color: $black;
   margin: 0 auto;
   max-width: 740px;
-  padding: 2rem;
+  padding: 1rem;
 }
 .wp-block-rsvpmaker-upcoming label, .wp-block-rsvpmaker-event label {
 	display: block;
@@ -44,4 +44,15 @@ max-width: 70%
 }
 textarea {
 width: 90%;
+}
+div.guestnote {
+	font-size: small;
+	padding: 5px;
+	background-color: #eee;
+	margin-left:15px;
+	margin-right: 15px;
+}
+.rsvpmaker_toggles {
+	padding-top: 5px;
+	padding-bottom: 5px;
 }

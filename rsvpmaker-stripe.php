@@ -5,7 +5,7 @@ function rsvpmaker_to_stripe ($rsvp) {
 	$vars['description'] = $post->post_title;
 	$vars['name'] = $rsvp['first'].' '.$rsvp['last'];
 	if(isset($_GET['rsvp']))
-		$vars['rsvp_id'] = $_GET['rsvp'];
+		$vars['rsvp_id'] = (int) $_GET['rsvp'];
 	else	
 		$vars['rsvp_id'] = $rsvp['id'];
 	$include = array('amount','rsvp_id','email','event');
@@ -18,15 +18,18 @@ function rsvpmaker_to_stripe ($rsvp) {
 
 function rsvpmaker_stripe_form($vars, $show = false) {
 global $post, $rsvp_options, $current_user, $button;
+$currency = (empty($rsvp_options['paypal_currency'])) ? 'usd' : strtolower($rsvp_options['paypal_currency']);
+$vars['currency'] = $currency;
+
 if(empty($button))
 	$button = 1;
 else
 	$button++;
 ob_start();
 require_once('stripe-php/init.php');
-
-$public = get_option('rsvpmaker_stripe_pk');
-$secret = get_option('rsvpmaker_stripe_sk');
+$keys = get_rsvpmaker_stripe_keys ();
+$public = $keys['pk'];
+$secret = $keys['sk'];
 $varkey = 'button'.$button;
 $url = add_query_arg('varkey',$varkey,get_permalink($post->ID));
 
@@ -51,7 +54,7 @@ $price = $vars['amount'] * 100;
 		  data-email="<?php if(!empty($vars['email'])) echo $vars['email']; ?>"
           data-description="<?php echo htmlentities($vars['description']); ?>"
           data-amount="<?php echo $price; ?>"
-          data-currency="<?php echo $rsvp_options["paypal_currency"]; ?>"
+          data-currency="<?php echo $currency; ?>"
           data-locale="auto"></script>
 </form>
 </p>
@@ -83,6 +86,8 @@ add_action('wp','rsvpmaker_stripe_charge_now',999);
 
 function rsvpmaker_stripe_charge_now ()
 {
+global $rsvp_options;
+$currency = (empty($rsvp_options['paypal_currency'])) ? 'usd' : strtolower($rsvp_options['paypal_currency']);
 if(isset($_POST['add_name_to_charge']))
 {
 	rsvpmaker_stripe_add_name();
@@ -91,17 +96,18 @@ if(isset($_POST['add_name_to_charge']))
 	
 if(!isset($_POST['stripeToken']))
 	return;
+
+ob_start();
 $varkey = $_REQUEST['varkey'];
 global $post, $wpdb, $current_user;
 $vars = get_post_meta($post->ID,$varkey,true);
 $vars['email'] = $_POST['stripeEmail'];
 if(!empty($vars['paymentType']) && strpos($vars['paymentType'],'scription:'))
 	return rsvpmaker_stripe_subscription($vars);
-ob_start();
 require_once('stripe-php/init.php');
-
-$public = get_option('rsvpmaker_stripe_pk');
-$secret = get_option('rsvpmaker_stripe_sk');
+$keys = get_rsvpmaker_stripe_keys ();
+$public = $keys['pk'];
+$secret = $keys['sk'];
 
 \Stripe\Stripe::setApiKey($secret);
 
@@ -122,7 +128,7 @@ try {
   $charge = \Stripe\Charge::create([
       'customer' => $customer->id,
       'amount'   => $vars['amount'] * 100,
-      'currency' => 'usd',
+      'currency' => $currency,
   ]);
 $success = true;//only set on success
 }
@@ -201,8 +207,11 @@ if(!empty($vars['rsvp_id']))
 		delete_post_meta($post->ID,'_invoice_'.$rsvp_id);
 		}	
 	}	
+if(isset($vars['tracking']))
+	add_post_meta($post->ID,$vars['tracking'],$vars['amount']);
 }
 $confirmation = ob_get_clean();
+add_post_meta($post->ID,'stripepay_'.strtolower($vars['email']),array('amount' => $vars['amount'],'date' => date('r')));
 update_post_meta($post->ID,$key,$confirmation);
 $url = add_query_arg('rsvpstripeconfirm',$key,get_permalink($post->ID));
 header('Location: '.$url);
@@ -220,32 +229,34 @@ function rsvpmaker_stripe_add_name() {
 	$vars = $row->meta_value;
 	if(!empty($vars))
 		$vars = unserialize($vars);
-	$confirmation = get_post_meta($post_id,$confkey,true);
-	if(!empty($confirmation))
+	$vars = array('name'=>$name)+$vars;
+	$sql = $wpdb->prepare("UPDATE $wpdb->postmeta SET meta_value=%s WHERE meta_id=%d",serialize($vars),$row->meta_id);
+	$ok = $wpdb->query($sql);
+	if($ok)
 	{
-		$parts = explode('<h1>Thank you!</h1>',$confirmation);
-		$confirmation = "<h1>Thank you!</h1>\n<div>name: ".$name."<\div>\n".$parts[1];
-		$vars = array('name'=>$name)+$vars;
-		$wpdb->query("UPDATE $wpdb->postmeta SET meta_value=%s WHERE meta_id=%d",$vars,$row->meta_id);
-		add_post_meta($post_id,'rsvpmaker_stripe_payment',$vars);
+		$confirmation = "<h1>Thank you!</h1>\n";
+		foreach($vars as $name => $value)
+			$confirmation .= '<div>'.$name.': '.$value.'</div>';
 		update_post_meta($post_id,$confkey,$confirmation);
 		rsvpmaker_stripe_notify($vars);
 		$url = add_query_arg('rsvpstripeconfirm',$confkey,get_permalink($post_id));
 		header('Location: '.$url);
 		exit();
 	}
-	
 	printf('<h1>Error</h1><p>key %s<br />confirmation </p>%s<br />vars:<pre>%s</pre>POST<pre>%s</pre>',$key, $confirmation, var_export($vars,true),var_export($_POST,true));
 	exit();
 }
 
 function rsvpmaker_stripe_subscription($vars) {
 global $post, $wpdb, $current_user,$rsvp_options;
+$currency = (empty($rsvp_options['paypal_currency'])) ? 'usd' : strtolower($rsvp_options['paypal_currency']);
+
 ob_start();
 require_once('stripe-php/init.php');
 
-$public = get_option('rsvpmaker_stripe_pk');
-$secret = get_option('rsvpmaker_stripe_sk');
+$keys = get_rsvpmaker_stripe_keys ();
+$public = $keys['pk'];
+$secret = $keys['sk'];
 
 \Stripe\Stripe::setApiKey($secret);
 	
@@ -267,7 +278,7 @@ if($interval == '1 year')
   "product" => [
     "name" => "Recurring charge, ".get_bloginfo('name')
   ],
-  "currency" => $rsvp_options['paypal_currency'],
+  "currency" => $currency,
   "id" => $slug
 ];
 elseif($interval == '6 months')
@@ -278,7 +289,7 @@ elseif($interval == '6 months')
   "product" => [
     "name" => "Recurring charge, ".get_bloginfo('name')
   ],
-  "currency" => $rsvp_options['paypal_currency'],
+  "currency" => $currency,
   "id" => $slug
 ];
 elseif($interval == 'monthly')
@@ -288,7 +299,7 @@ elseif($interval == 'monthly')
   "product" => [
     "name" => "Recurring charge, ".get_bloginfo('name')
   ],
-  "currency" => strtolower($rsvp_options['paypal_currency']),
+  "currency" => $currency,
   "id" => $slug
 ];
 	
@@ -422,7 +433,7 @@ function rsvpmaker_donation_prompt($defaultamount) {
 }
 
 function rsvpmaker_stripecharge ($atts) {
-	if(is_admin())
+		if(is_admin())
 		return;
 	
 	global $current_user;
@@ -454,6 +465,7 @@ function rsvpmaker_stripecharge ($atts) {
 	$month = $months[$index];
 	$vars['amount'] = $atts[$month];
 	$vars['description'] = $vars['description'].': '.ucfirst($month);
+	if(!empty($current_user->user_email))
 	$vars['email'] = $current_user->user_email;
 	return rsvpmaker_stripe_form($vars, $show);
 	}
@@ -470,8 +482,14 @@ fix_timezone();
 $vars['timestamp'] = date('r');
 if(is_user_logged_in())
 {
-$vars = array('name'=>$current_user->display_name)+$vars;
-$vars['user_id'] = $current_user->ID;
+if(isset($current_user->display_name))
+	$name = $current_user->display_name;
+elseif($current_user->user_login)
+	$name = $current_user->user_login;
+if(!empty($name))
+	$vars = array('name'=>$name)+$vars;
+if(isset($current_user->ID))
+	$vars['user_id'] = $current_user->ID;
 update_user_meta($current_user->ID,'rsvpmaker_stripe_payment',$vars);
 rsvpmaker_stripe_notify($vars);
 }
@@ -479,14 +497,19 @@ else {
 	$user = get_user_by( 'email', $vars['email'] );
 	if($user)
 	{
-		$vars = array('name'=>$user->display_name)+$vars;
-		add_user_meta($user->ID,'rsvpmaker_stripe_payment',$vars);
+		if(isset($user->display_name))
+			$name = $user->display_name;
+		elseif($user->user_login)
+			$name = $user->user_login;
+		if(!empty($name))
+		$vars = array('name'=>$name)+$vars;
+		//add_user_meta($user->ID,'rsvpmaker_stripe_payment',$vars);
 		rsvpmaker_stripe_notify($vars);
 	}
 	else {
 		$sql = 'SELECT first, last FROM '.$wpdb->prefix."rsvpmaker WHERE email LIKE '".$vars['email']."' ORDER BY id DESC";
 		$row = $wpdb->get_row($sql);
-		if(!empty($row->first))
+		if(!empty($row->first) && !empty($row->last))
 		{
 		$vars = array('name' => $row->first.' '.$row->last)+$vars;
 		rsvpmaker_stripe_notify($vars);
@@ -494,13 +517,16 @@ else {
 		else
 			stripe_prompt_for_name($vars,$confkey); // try to get name for log and notification		
 	}
-}	
+}
 add_post_meta($post->ID,'rsvpmaker_stripe_payment',$vars);
 do_action('rsvpmaker_stripe_payment',$vars);
 }
 
 function rsvpmaker_stripe_notify($vars) {
-	$to = get_option('rsvpmaker_stripe_notify');
+	$keys = get_rsvpmaker_stripe_keys ();
+	$public = $keys['pk'];
+	$secret = $keys['sk'];
+	$to = $keys['notify'];
 	if(empty($to))
 		return;
 	$mail['to'] = $to;
@@ -530,7 +556,12 @@ Your Name: <input type="text" name="name" />
 }
 
 function rsvpmaker_stripe_report () {
-	echo '<h1>Stripe Charges</h1>';	
+	echo '<h1>Stripe Charges</h1>';
+	
+	if(isset($_GET['history'])) {
+		stripe_balance_history();
+	}
+
 	global $wpdb;
 	$sql = "SELECT * FROM $wpdb->postmeta WHERE meta_key='rsvpmaker_stripe_payment' ORDER BY meta_id DESC";
 	$results = $wpdb->get_results($sql);
@@ -543,9 +574,28 @@ function rsvpmaker_stripe_report () {
 	}
 }
 
+function stripe_balance_history () {
+	require_once('stripe-php/init.php');
+
+	$keys = get_rsvpmaker_stripe_keys ();
+	$public = $keys['pk'];
+	$secret = $keys['sk'];
+		\Stripe\Stripe::setApiKey($secret);
+	
+	\Stripe\Stripe::setAppInfo(
+		"WordPress RSVPMaker events management plugin",
+		get_rsvpversion(),
+		"https://rsvpmaker.com"
+	);
+//use https://stripe.com/docs/api/balance/balance_history
+
+$history = \Stripe\BalanceTransaction::history (array('limit' => 50));
+print_r($history);
+}
+
 add_action('admin_menu','rsvpmaker_stripe_report_menu',99);
 function rsvpmaker_stripe_report_menu () {
-if(empty(get_option('rsvpmaker_stripe_sk')))
+if(empty(get_option('rsvpmaker_stripe_keys')))
 	return;
 add_submenu_page('edit.php?post_type=rsvpmaker', __("RSVPMaker Stripe Report",'rsvpmaker'), __("RSVPMaker Stripe Report",'rsvpmaker'), 'edit_rsvpmakers', "rsvpmaker_stripe_report", "rsvpmaker_stripe_report" );
 

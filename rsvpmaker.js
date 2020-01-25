@@ -31,5 +31,101 @@ $('#signed_up_'+post).html(response);
 });
 
 });
-	
+
+var guestlist = '';
+
+function format_guestlist(guest) {
+if(!guest.first)
+    return;
+guestlist = guestlist.concat('<h3>'+guest.first);
+if(guest.last)
+    guestlist = guestlist.concat(' '+guest.last);
+guestlist = guestlist.concat('</h3>\n');
+if(guest.note)
+    guestlist = guestlist.concat('<p>'+guest.note+'</p>');
+}
+
+function display_guestlist (post_id) {
+    fetch('/wp-json/rsvpmaker/v1/guestlist/'+post_id)
+    .then(response => {
+      return response.json()
+    })
+    .then(data => {
+        if(Array.isArray(data))
+        {
+            data.forEach(format_guestlist);
+            if(guestlist == '')
+                guestlist = '<div>?</div>';
+            $('#attendees-'+post_id).html(guestlist);
+            //alert('guestlist '+guestlist);
+        }
+
+    })
+    .catch(err => {
+      this.el.innerHTML = 'Error fetching events from '+this.url;
+      console.log(err);
+  });
+  
+}
+
+$( ".rsvpmaker_show_attendees" ).click(function( event ) {
+    var post_id = $(this).attr('post_id');
+    //var nonce = $(this).attr('nonce');
+    //alert('post ' + post_id);
+    display_guestlist(post_id);//,nonce);
+  });
+
 });
+//end jquery
+
+class RSVPJsonWidget {
+    constructor(divid, url, limit, morelink = '') {
+        this.el = document.getElementById(divid);
+        this.url = url;
+        this.limit = limit;
+        this.morelink = morelink;
+        let eventslist = '';
+        //this.showEvent = ;
+
+  fetch(url)
+  .then(response => {
+    return response.json()
+  })
+  .then(data => {
+    var showmorelink = false;
+    if(Array.isArray(data))
+        {
+        if(limit && (data.length >= limit)) {
+            data = data.slice(0,limit);
+            showmorelink = true;
+        }
+        data.forEach(function (value, index, data) {
+    if(!value.datetime)
+        return '';
+    var d = new Date(value.datetime);
+    console.log('event '+ index);
+    console.log(d);
+    eventslist = eventslist.concat('<li><a href="' + value.guid + '">' + value.post_title + ' - ' + value.date + '</a></li>');
+    });
+        }
+    else
+        {
+            this.el.innerHTML = 'None found: '+data.code;
+            console.log(data);
+        }
+    if(eventslist == '')
+       this.el.innerHTML = 'No event listings found';
+    else
+        {
+            if(showmorelink && (morelink != ''))
+                eventslist = eventslist.concat('<li><a href="'+morelink+'">More events</a></li>');
+            this.el.innerHTML = '<ul class="eventslist rsvpmakerjson">'+eventslist+'</ul>';
+        }
+  })
+  .catch(err => {
+    this.el.innerHTML = 'Error fetching events from '+this.url;
+    console.log(err);
+});
+
+    }
+}

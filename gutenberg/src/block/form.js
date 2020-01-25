@@ -5,7 +5,7 @@
 
 const { __ } = wp.i18n;
 const { registerBlockType } = wp.blocks;
-const { RichText } = wp.editor;
+const { RichText } = wp.blockEditor;
 const { Fragment } = wp.element;
 const { InnerBlocks, BlockControls } = wp.editor;
 const { Component } = wp.element;
@@ -45,7 +45,7 @@ registerBlockType( 'rsvpmaker/formfield', {
             },
         },
 	edit: function( props ) {
-	const { attributes: { label, slug, required }, setAttributes, isSelected } = props;
+	const { attributes: { label, slug, required, guestform }, setAttributes, isSelected } = props;
 	var profilename = 'profile['+slug+']';
 			return (
 			<Fragment>
@@ -67,16 +67,8 @@ registerBlockType( 'rsvpmaker/formfield', {
 	 * @link https://wordpress.org/gutenberg/handbook/block-api/block-edit-save/
 	 */
 	save: function(props) {
-	const { attributes: { label, slug, required } } = props;
-	var profilename = 'profile['+slug+']';
-	var type = (slug == 'email') ? 'email' : 'text';
-		// server render
-			return (
-			<div className={ props.className }>
-<p><label>{label}:</label> <span className={required}><input className={slug} type={type} name={profilename} id={slug} value="" /></span></p>
-			</div>
-			);
-	},
+	return null;
+},
 } );
 
 registerBlockType( 'rsvpmaker/formtextarea', {
@@ -102,9 +94,13 @@ registerBlockType( 'rsvpmaker/formtextarea', {
             type: 'string',
             default: '3',
             },
+            guestform: {
+            type: 'boolean',
+            default: false,
+            },
         },
 	edit: function( props ) {
-	const { attributes: { label, slug, rows }, setAttributes, isSelected } = props;
+	const { attributes: { label, slug, rows, guestform }, setAttributes, isSelected } = props;
 	var profilename = 'profile['+slug+']';
 			return (
 			<Fragment>
@@ -126,16 +122,51 @@ registerBlockType( 'rsvpmaker/formtextarea', {
 	 * @link https://wordpress.org/gutenberg/handbook/block-api/block-edit-save/
 	 */
 	save: function(props) {
-	const { attributes: { label, slug, rows }, setAttributes, isSelected } = props;
-	var profilename = 'profile['+slug+']';	
-			return (
-			<div className={ props.className }>
-<p><label>{label}:</label></p><p><textarea rows={rows} className={slug} type="text" name={profilename} id={slug}></textarea></p>
-			</div>
-			);
+	return null;
 	},
 } );
 
+registerBlockType( 'rsvpmaker/formnote', {
+	// Block name. Block names must be string that contains a namespace prefix. Example: my-plugin/my-custom-block.
+	title: __( 'RSVPField Note' ), // Block title.
+	icon: 'products', // Block icon from Dashicons → https://developer.wordpress.org/resource/dashicons/.
+	category: 'common', // Block category — Group blocks together based on common traits E.g. common, formatting, layout widgets, embed.
+	keywords: [
+		__( 'RSVPMaker' ),
+		__( 'Form' ),
+		__( 'Note' ),
+	],
+       attributes: {
+            label: {
+            type: 'string',
+            default: 'Note',
+            },
+        },
+	edit: function( props ) {
+	const { attributes: { label }, setAttributes, isSelected } = props;
+			return (
+			<Fragment>
+			<TextAreaInspector {...props} />
+			<div>
+			</div><p>Note:<br /><textarea name="note"></textarea></p><div><em>{__('Note for bottom of RSVP form. Only one allowed. Use RSVPField Text Area for any additional text fields. Set properties in sidebar. Intended for use within an RSVPMaker registration form.','rsvpmaker')}</em>
+			</div>
+			</Fragment>
+			);
+	},
+
+	/**
+	 * The save function defines the way in which the different attributes should be combined
+	 * into the final markup, which is then serialized by Gutenberg into post_content.
+	 *
+	 * The "save" property must be specified and must be a valid function.
+	 *
+	 * @link https://wordpress.org/gutenberg/handbook/block-api/block-edit-save/
+	 */
+	save: function(props) {
+	return null;
+	},
+
+} );
 
 class FieldInspector extends Component {
 	render() {
@@ -148,10 +179,11 @@ class FieldInspector extends Component {
 			setAttributes({label: label});
 			return;
 			}
-		let simpleSlug = label.replace(/[^A-Za-z0-9]+/,'_');
+		let simpleSlug = label.replace(/[^A-Za-z0-9]+/g,'_');
 		simpleSlug = simpleSlug.trim().toLowerCase();
 		setAttributes({slug: simpleSlug});
 		setAttributes({label: label});
+		setAttributes({guestform: true});
 	}
 	function setRequired(toggleRequired) {
 		let required = (toggleRequired) ? 'required' : '';
@@ -186,10 +218,11 @@ class TextAreaInspector extends Component {
 	const { attributes, setAttributes, className } = this.props;
 	function setLabel(label) {
 		const slug = attributes.slug;
-		let simpleSlug = label.replace(/[^A-Za-z0-9]+/,'_');
+		let simpleSlug = label.replace(/[^A-Za-z0-9]+/g,'_');
 		simpleSlug = simpleSlug.trim().toLowerCase();
 		setAttributes({slug: simpleSlug});
 		setAttributes({label: label});
+		setAttributes({guestform: true});
 	}
 		return (
 			<InspectorControls key="fieldinspector">
@@ -215,6 +248,13 @@ class TextAreaInspector extends Component {
         ] }
         onChange={ ( rows ) => { setAttributes( { rows: rows } ) } }
     />
+			<ToggleControl
+				label={ __( 'Include on Guest Form', 'rsvpmaker' ) }
+				checked={ attributes.guestform }
+				help={ attributes.required ? 'Included' : 'Not included' } 
+				onChange={ ( guestform ) => {setAttributes( {guestform: guestform} ) }}
+				 
+			/>
 				</PanelBody>
 				</InspectorControls>
 		);	} }
@@ -249,7 +289,7 @@ registerBlockType( 'rsvpmaker/formselect', {
         },
 	edit: function( props ) {
 		// Creates a <p class='wp-block-cgb-block-toast-block'></p>.
-	const { attributes: { label, slug, choicearray }, setAttributes, isSelected } = props;
+	const { attributes: { label, slug, choicearray, guestform }, setAttributes, isSelected } = props;
 	var profilename = 'profile['+slug+']';
 			return (
 			<Fragment>
@@ -265,16 +305,7 @@ registerBlockType( 'rsvpmaker/formselect', {
 	},
 
 	save: function(props) {
-	const { attributes: { label, slug, choicearray } } = props;
-	var profilename = 'profile['+slug+']';
-		// server render
-			return (
-			<div className={ props.className }>
-<p><label>{label}:</label> <span><select className={slug} name={profilename} id={slug} >{choicearray.map(function(opt, i){
-                    return <option value={ opt }>{opt}</option>;
-                })}</select></span></p>
-			</div>
-			);
+	return null;
 	},
 } );
 
@@ -308,7 +339,7 @@ registerBlockType( 'rsvpmaker/formradio', {
         },
 	edit: function( props ) {
 		// Creates a <p class='w-p-block-cgb-block-toast-block'></p>.
-	const { attributes: { label, slug, choicearray }, setAttributes, isSelected } = props;
+	const { attributes: { label, slug, choicearray, guestform }, setAttributes, isSelected } = props;
 	var profilename = 'profile['+slug+']';
 			return (
 			<Fragment>
@@ -324,16 +355,7 @@ registerBlockType( 'rsvpmaker/formradio', {
 	},
 
 	save: function(props) {
-	const { attributes: { label, slug, choicearray } } = props;
-	var profilename = 'profile['+slug+']';
-		// server render
-			return (
-			<div className={ props.className }>
-<p><label>{label}:</label> <span>{choicearray.map(function(opt, i){
-                    return <span><input type="radio" className={slug} name={profilename} id={slug} value={opt} /> {opt} </span>;
-                })}</span></p>
-			</div>
-			);
+	return null;
 	},
 } );
 
@@ -342,10 +364,11 @@ class ChoiceInspector extends Component {
 	const { attributes, setAttributes, className } = this.props;
 	const choices =attributes.choicearray.join(',');
 	function setLabel(label) {
-		let simpleSlug = label.replace(/[^A-Za-z0-9]+/,'_');
+		let simpleSlug = label.replace(/[^A-Za-z0-9]+/g,'_');
 		simpleSlug = simpleSlug.trim().toLowerCase();
 		setAttributes({slug: simpleSlug});
 		setAttributes({label: label});
+		setAttributes({guestform: true});
 	}
 		
 	function setChoices(choices) {
@@ -416,7 +439,7 @@ registerBlockType( 'rsvpmaker/guests', {
         ] }
         onChange={ ( limit ) => { setAttributes( { limit: limit } ) } }
     />
-<div className="guests">{__('Guests section will include fields you checked off above (such as First Name, Last Name), plus any others you embed below (to be collected from guests ONLY).<ul><li>You MUST check "Include on Guest Form"</li><li>Required checkbox does not work in this guest fields</li></ul>','rsvpmaker')}</div>
+<div className="guestnote">{__('Guests section will include fields you checked off above (such as First Name, Last Name), plus any others you embed below (information to be collected about guests ONLY).','rsvpmaker')}<ul><li>{__('You MUST check "Include on Guest Form"','rsvpmaker')}</li><li>{__('"Required" checkbox does not work in guest fields','rsvpmaker')}</li><li>{__('This block is not intended for use outside of an RSVPMaker RSVP Form document','rsvpmaker')}</li></ul></div>
 	<InnerBlocks />
 </div>
 		);

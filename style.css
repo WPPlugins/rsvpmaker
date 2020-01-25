@@ -115,7 +115,7 @@ margin-bottom: 5px;
 }
 #rsvpform {
     background: #FFF;
-    font: 12px Georgia, "Times New Roman", Times, serif;
+    /*font: 12px Georgia, "Times New Roman", Times, serif;*/
     color: #111;
     border:none;
 }

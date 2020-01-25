@@ -1,4 +1,4 @@
-﻿=== RSVPMaker ===
+=== RSVPMaker ===
 Contributors: davidfcarr
 Donate: http://www.rsvpmaker.com
 Tags: event, calendar, rsvp, custom post type, paypal, stripe, email, mailchimp, gutenberg
@@ -6,8 +6,8 @@ Donate link: http://rsvpmaker.com/
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Requires at least: 3.0
-Tested up to: 5.1.1
-Stable tag: 6.0
+Tested up to: 5.3.2
+Stable tag: 7.0.0
 
 Schedule events, send invitations, track RSVPs, and collect PayPal payments.
 
@@ -24,7 +24,7 @@ RSVPMaker is an event scheduling and RSVP tracking plugin for WordPress. Use it 
 
 https://youtu.be/gt6fE07a8bc
 
-RSVPMaker is free and open source, with no upsell to a premium version. We occasionally create custom features on contract, but where possible those enhancements are folded back into the coe plugin code. RSVPMaker is also developer friendly, allowing you to build event-centric applications on top of it.
+RSVPMaker is free and open source, with no upsell to a premium version. We occasionally create custom features on contract, but where possible those enhancements are folded back into the core plugin code. RSVPMaker also aims to be developer-friendly, allowing you to build event-centric applications on top of it.
 
 Creating and Managing Events
 
@@ -49,7 +49,9 @@ Extensions:
 
 [RSVPMaker Excel](http://wordpress.org/plugins/rsvpmaker-excel) lets you download RSVP reports in Excel for nicer formatting than you get with the CSV output. Uses functions from the [PHPExcel](http://www.phpexcel.net/) library.
 
-Translations:
+Translations (German is the most up-to-date):
+
+German: Markus König, Björn Wilkens
 
 Dutch: Els van der Zalm
 
@@ -58,8 +60,6 @@ Spanish: Andrew Kurtis, [__WebHostingHub__](http://www.webhostinghub.com/)
 Polish: Jarosław Żeliński
 
 Norwegian: Thomas Nybø
-
-German: Björn Wilkens
 
 Thank you!
 
@@ -109,10 +109,183 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
 
     See the GNU General Public License at <http://www.gnu.org/licenses/gpl-2.0.html>.
 	
-	RSVPMaker also includes code derived from the PayPal NVP API software
-	development kit for PHP and the Stripe SDK under the license of their creators.
+	RSVPMaker also includes code derived from the software development kits for PayPal, 
+    Stripe and MailChimp under the license of their creators. Inlining of CSS code in
+    the HTML of email messages provided by the [Emogrifier](https://github.com/MyIntervals/emogrifier) library.
 
 == Changelog ==
+
+= 7.0.0 =
+
+* Fixed error in register_meta function. Updated POT file for translations.
+
+= 6.6.4 =
+
+* Added PHP version check before loading Emogrifier CSS inliner library, which relies on features of PHP 7.1
+
+= 6.6.2 =
+
+* Fix to the option to set relative "days before" times for deadline or registration start in the template and have them calculated and copied to individual event posts.
+* Yet more email template tweaks.
+
+= 6.6.1 =
+
+* More email template tweaks
+
+= 6.6.0 =
+
+* Tweaks to email message templating / styling.
+
+= 6.5.8 =
+
+* Improved Email Template editor. New default template for transactional messages.
+* Inlining of CSS code in HTML email documents, based on the [Emogrifier](https://github.com/MyIntervals/emogrifier) library.
+
+= 6.5.6 =
+
+* Tweaks to timing functions.
+
+= 6.5.5 =
+
+* More sidebar improvements. Now divided into panels, with links to confirmation message and RSVP form posts
+
+= 6.5.4 =
+
+* Better Gutenberg sidebar access to setting start and end time and other basic variables. Multi-date events and event pricing still must be handled through RSVP / Event Options screen.
+
+= 6.5.2 =
+
+* More variables can now be edited through the Gutenberg sidebar, rather than the RSVP / Event Options screen.
+
+= 6.5 =
+
+* Event end time now displayed in Gutenberg interface (still have to click through to RSVP / Event Options screen to change)
+* More compact display of admin bar options on front end (shown as submenu under Edit RSVP Event)
+* Portugese translation (thanks to Letrajato)
+
+= 6.4.4 =
+
+* Fix for email unsubscribes
+
+= 6.4.3 =
+
+* Eliminating the use of create_function (deprecated as of PHP 7.2+) in widget definitions
+
+= 6.4.2 =
+
+* Introducing widget and editor block for dynamically loading lists of events from RSVPMaker API endpoints, using JavaScript and JSON. Can be used to fetch event listings from other sites or to perform better in combination with caching solutions.
+
+= 6.4.1 =
+
+* Fix for issue where RSVP Form did not reset properly if the document was deleted.
+
+= 6.4 =
+
+* Fix for scheduled email (featured message)
+* Fix for default options not being applied correctly on event setup (Add New) screen
+* Option to change event post title when adding events from a template
+
+= 6.3.9 =
+
+* Updated support for PayPal (newer REST API) [blog post](https://rsvpmaker.com/blog/2019/09/09/paypal-rest/)
+
+= 6.3.8 =
+
+* UI tweaks to make it more obvious how to create an event based on a template.
+* Fix for an intermittent glitch that prevented Gutenberg from displaying the proper error message after saving an event post.
+
+= 6.3.7 =
+
+* Adding RSVPMaker Dateblock block - changes placement of date/time block. Same as rsvpdateblock shortcode
+* Adding Placeholder block. Add a note that only appears in the editor, not on the front end. Example: "event description goes here" text for an event template.
+
+= 6.3.6 =
+
+* In a template, option to set deadline and registration start as x days before rather than a specific date
+* When adding event posts from a template, you now have the option to add them as drafts rather than published posts
+* Tweak to function that allows you to jump ahead to a specific date
+
+= 6.3.4 =
+
+* rsvpdateblock shortcode can be inserted in the body of a post, altering where the date and time information appears.
+* Fix to preserve event end time from template to screen for creating an individual event.
+* Additional span elements wrapped around the time display within datetime block. CSS can be used to change display of span.time or span.end_time
+
+= 6.3.4 =
+
+* Fixes to event_listing shortcode
+* Addition of an RSVPMaker event listing Gutenberg block. For showing a listing of just headlines, dates and links to upcoming events.
+
+= 6.3.1 =
+
+* Corrected an issue with editing of the RSVP form. Under some circumstances, WordPress would strip HTML form field tags from the Gutenberg blocks, so now those are formatted on the server.
+* Added Stripe Form Wrapper Gutenberg component. Can be used for simple order forms for payments independent of the RSVP Form.
+
+= 6.2.6 =
+
+* Changed how event end times are set, more consistent with how other calendaring programs do it.
+
+= 6.2.5 =
+
+* If timezone is not set, suggest one based on JavaScript detection of the user's timezone. Uses https://github.com/iansinnott/jstz
+* Bug fix related to multi-day events.
+
+= 6.2.4 =
+
+* Updated German translation files, thanks to Markus König
+
+= 6.2.3 =
+
+* Fixing a glitch that caused duplicate posts to be created when a template is set to automatically generate new events according to the template schedule.
+* Fixed the function for loading blog posts into the RSVP Email editor.
+
+= 6.2.2 =
+
+* Tweaks to the scheduled email function. You can now schedule broadcasts relative to the date of the event or for an arbitrary date and time.
+
+= 6.2.1 =
+
+* Fixes for broken features: links to edit confirmation message, adding RSVP records on the back end (from RSVP Report)
+
+= 6.1.9 =
+
+* Change start time based on template
+* Series of updates in 6.1.6-8 related to confirmation / reminder messages
+* Bug fix for stripe charges in currencies other than usd
+
+= 6.1.5 =
+
+* Prevent WordPress from filtering out form tags in and RSVPMaker form posts (was happening for non-admins in Gutenberg version)
+* Make standard RSVPMaker Upcoming block / shortcode work in email.
+
+= 6.1.4 =
+
+* UX changes. Tweaks to admin bar menu, other navigation labels / methods.
+* Fix for date / time display on new events (using defaults from settings screen, not defaulting to midnight)
+* Fix to the mailer utility, import of an event listing or blog post (body content wasn't being imported correctly)
+
+= 6.1.1 =
+
+* RSVPMaker Setup screen now gives more context on previously published events and works for adding a single event based on a template.
+* Notice after template is saved (in Gutenberg) now gives 2 options: New Event from template or Create / Update events.
+
+= 6.1.0 =
+
+* Trying to fix an issue with confirmation messages / payment buttons not showing up for logged in users.
+* Assigning slug to new draft posts.
+
+= 6.0.7 =
+
+Backwards compatibility for sites not running Gutenberg, specifically for confirmation messages.
+
+= 6.0.6 =
+
+* Important bug fix. Options screen was not working properly
+
+= 6.0.5 =
+
+* Added Edit / Customize RSVP Form to admin bar, where relevant
+* More bug fixes (also 6.0.1 to 6.0.4)
 
 = 6.0 =
 
@@ -380,7 +553,7 @@ Restoring saved locations feature for use with the Classic Editor. Gutenberg ver
 = 4.9.2 =
 
 * Option to have RSVPMaker calculate event fees, even if you haven't set up an online payment service. This "Cash or Custom" option also allows you to add a custom payment gateway.
-* Added hook for custom payment methods, 'rsvpmaker_cash_or_custom' action [documentation](https://rsvpmaker.com/blog/2017/10/18/adding-custom-payment-gateway-rsvpmaker/)
+* Added hook for custom payment methods, 'rsvpmaker_cash_or_custom' action [documentation](https://rsvpmaker.com/blog/2017/10/18/custom-payment-gateway/)
 
 = 4.9.1 =
 
