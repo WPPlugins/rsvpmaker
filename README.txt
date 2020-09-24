@@ -5,9 +5,10 @@ Tags: event, calendar, rsvp, custom post type, paypal, stripe, email, mailchimp,
 Donate link: http://rsvpmaker.com/
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
-Requires at least: 3.0
-Tested up to: 5.3.2
-Stable tag: 7.0.0
+Requires PHP: 5.6
+Requires at least: 5.0
+Tested up to: 5.5.1
+Stable tag: 8.0
 
 Schedule events, send invitations, track RSVPs, and collect PayPal payments.
 
@@ -49,7 +50,7 @@ Extensions:
 
 [RSVPMaker Excel](http://wordpress.org/plugins/rsvpmaker-excel) lets you download RSVP reports in Excel for nicer formatting than you get with the CSV output. Uses functions from the [PHPExcel](http://www.phpexcel.net/) library.
 
-Translations (German is the most up-to-date):
+Translations (some may be out of date):
 
 German: Markus König, Björn Wilkens
 
@@ -62,6 +63,8 @@ Polish: Jarosław Żeliński
 Norwegian: Thomas Nybø
 
 Thank you!
+
+POT source file for translators updated May 2020
 
 == Installation ==
 
@@ -95,7 +98,7 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
 == Credits ==
 
     RSVPMaker
-    Copyright (C) 2010-2019 David F. Carr
+    Copyright (C) 2010-2020 David F. Carr
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -114,6 +117,266 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
     the HTML of email messages provided by the [Emogrifier](https://github.com/MyIntervals/emogrifier) library.
 
 == Changelog ==
+
+= 7.9.9 =
+
+* Adding defaults to register_meta
+* Check for empty templates (no schedule set)
+
+= 7.9.7 =
+
+* Bug fix, rsvp link
+
+= 7.9.6 =
+
+* More consistent handling of email placeholder codes, whether in a notification template or the body of the confirmation message.
+
+= 7.9.5 =
+
+* Cleanup of data model for templates
+* Import templates between websites
+
+= 7.9.4 =
+
+* Allow RSVP deadline to extend past start time (if you want to welcome people to register after event starts)
+* Fix error in event pricing code (incorrect sanitization)
+
+= 7.9.3 =
+
+* Fix inappropriate data sanitization on Settings screen
+
+= 7.9.2 =
+
+* Tweaks to Group Email mailing list functions
+
+= 7.9.1 =
+
+* Tweaks to RSVP Report, Stipe payment page, Stripe Report
+
+= 7.9 =
+
+* Correcting error in email template setup
+
+= 7.8.9 =
+
+* Fix error with $email_context global.
+
+= 7.8.8 =
+
+* Fix error in save_post action
+
+= 7.8.4 =
+
+* Fixing plugins_url() syntax to use __FILE__
+
+= 7.8.3 =
+
+* Additional security fixes required by wordpress.org plugin team
+* MailChimp API functions more clearly bundled as an external library https://github.com/drewm/mailchimp-api
+* Stripe report screen now allows you to fetch records of past transactions, including fees and refunds
+
+= 7.8.2 =
+
+* Fixed issue with email queue initialization
+* Addressed potential SQL injection vulnerability flagged by GitHub
+
+= 7.8.1 =
+
+* Fixed issue with auto-renew from templates formatting dates incorrectly
+* Improved routine for detecting and fixing garbled dates
+
+= 7.8 =
+
+= 7.7.9 =
+
+* Filter events listing by author
+
+= 7.7.8 =
+
+* New import/export function for transferring events between sites.
+* Updated PHPMailer init code in anticipation of WordPress 5.5 change
+
+= 7.7.7 =
+
+* Copy to Email option under New RSVP Email, plus Embed in Email for rsvpmaker events
+
+= 7.7.5 =
+
+* ReCaptcha anti-spam enabled on RSVPMaker Event Submission form (if configured in Settings)
+
+= 7.7.4 =
+
+* Added support for limited rich text editing (bold, italic, and link) with RSVPMaker Event Submission block.
+
+= 7.7.3 =
+
+* RSVPMaker Event Submission block. Adds a form to allow site visitors to submit an event for approval by an editor.
+
+= 7.6.9 =
+
+* Fix for event end times in templates.
+
+= 7.6.8 =
+
+* Tweaks to admin menu options
+* Full screen editing off by default for RSVPMaker and related documents.
+* Option to reset confirmation and reminder messages to default
+
+= 7.6.7 =
+
+* Reminder and follow up messages can be set to go only to those who have paid.
+* Clearer admin bar menu structure for related documents, including confirmations, reminders, and forms, as well as showing those inherited from default and template.
+* Admin bar links are also shown in the Related panel of the RSVPMaker editor sidebar. Links in the Confirmation / Reminder and RSVP Form panels are also more consistent.
+
+= 7.6.6 =
+
+* Fixing a glitch with the auto-renew function for automatically adding event dates based on a template schedule.
+
+= 7.6.5 =
+
+* Refinements for payment confirmation message, RSVPMaker Schedule block for displaying a series of related events.
+
+= 7.6.1 =
+
+* Utility for fixing corrupted dates
+
+= 7.6 =
+
+* Refinements to payment setup screens
+* Created separate payment confirmation message document for details that should only be disclosed after payment, such as the link to a webinar you're charging for.
+
+= 7.5.9 =
+
+* Better detection of duplicate entries
+* Group email uses transactional template
+* Date and time displayed in RSVP form.
+* Future RSVP Links block
+
+= 7.5.8 =
+
+* Tweaks to javascript for changing views on the RSVP Events post listing
+* When other plugins, including my Toastmasters extension, send email, the filter 'rsvpmailer_rule' is called with email address and type of message as arguments. Return 'permit' or 'deny' to determine whether the message will be sent. Supersedes the unsubscribed list. Meant to be a user perference for membership applications.
+
+= 7.5.7 =
+
+* Fix for Future Events / Past Events dropdown on posts listing screen. Previous implementation interfered with standard "Bulk Actions" behavior.
+
+= 7.5.4 =
+
+* Fixed error in event template code
+
+= 7.5.3 =
+
+* Fixed error in Gutenberg code.
+
+= 7.5.2 =
+
+* Bug fixes for copying template metadata, rsvpmaker_is_template function
+
+= 7.5.1 =
+
+* Updating POT source file for translators.
+
+= 7.4.9 =
+
+* Complex template schedules like first and third Monday now display properly in Gutenberg editor.
+
+= 7.4.8 =
+
+* Tweaks to the new event setup screen.
+
+= 7.4.5 =
+
+* Limit debug log (if activated) to current day and previous days (delete older files)
+* Clean up WP Cron jobs on plugin deactivate
+
+= 7.4.3 =
+
+* Better support for attachments and embedded images in email shared through the Group Email feature. Still has an issue with messages that have both embedded images and attachments.
+* Polling mailbox and sending messages now handled via WP Cron actions, interval 1 minute (may take longer) 
+
+= 7.4.2 =
+
+* Limited support for attachments in Group Email discussion lists.
+
+= 7.4 =
+
+* Email distribution lists for member-oriented sites. Any member with a user can send a message from the email address on their profile (or another whietlisted address) for distribution to other list members. See the Group Email tab under settings.
+
+= 7.3.9 =
+
+* Corrects a couple of issues with copying metadata from templates to individual events (when it's not appropriate).
+
+= 7.3.8 =
+
+* Fix for Stripe payment confirmation message
+
+= 7.3.7 =
+
+* Fix to calendar display (timezone issue)
+* Function to lookup Stripe payments by email
+
+= 7.3.4 =
+
+* Fix to make REST API calls to correct site url
+
+= 7.3.3 =
+
+* Better control over specialized blocks like those for use in the form not being shown in the editor outside of that context.
+* Fix to make the RSVP Mailer module distinguish between sending to all users and users who are members of a specific website in a multisite setup.
+
+= 7.3.2 =
+
+* Wrapping shortcodes and dynamic blocks in test that wp_is_json_request returns false. Was seeing unintended output on document save confusing JSON confirmation message.
+
+= 7.2.6 =
+
+* RSVPMaker Schedule block (also rsvpmaker_daily_schedule shortcode) for displaying an hour by hour schedule of events (for example, for a conference)
+
+= 7.2.5 =
+
+* Make sure Stripe submissions include name and email
+
+= 7.2.2 =
+
+* Fix to calendar display
+
+= 7.2.1 =
+
+* Stripe integration fix, better styling of form.
+
+= 7.1.9 =
+
+* Fixes/updates to blocks for embedding single events or elements of single events (just the button, just the form)
+* Fix to confirmation message option for including the event content with the confirmation.
+
+= 7.1.3 =
+
+* Better compatability with Classic Editor
+* Better guidance on Privacy Page setup.
+
+= 7.1.1 =
+
+* Correcting an error in data validation routine.
+
+= 7.1.0 =
+
+* Neater presentation of the essential options to be set including timezone and the creation of a calendar page.
+* Tweaks to Gutenberg code.
+
+= 7.0.6 =
+
+* Most template schedules can now be set from the Gutenberg editor sidebar. For example, First Monday at 7 pm or Every Wednesday at noon. Exception: More complex schedules (First and Third Monday) still require exiting to the RSVP / Event Options screen.  
+
+= 7.0.5 =
+
+* Single event prices can now be set from Gutenberg editor sidebar. Information about additional options that can be edited in RSVP / Event Options also displayed.
+* Improved display on some themes where RSVPMaker posts are displayed in the default index.php (Archive) template, including Twenty Twenty 
+
+= 7.0.1 =
+
+* Updated Stripe support to reflect API that supports newer European regulations for credit card processing (SCA and PSD2).
+* Dropped support, at least for now, for recurring payments (subscriptions) when Stripe is used as a standalone payment button.
 
 = 7.0.0 =
 

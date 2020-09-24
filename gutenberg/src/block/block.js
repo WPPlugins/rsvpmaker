@@ -11,16 +11,17 @@ import './rsvpmaker-sidebar.js';
 import './rsvpmaker-sidebar-extra.js';
 import './rsvpemail-sidebar.js';		
 import './limited_time.js';		
+import './schedule.js';
 import './form.js';		
 import './form-wrapper.js';
 import apiFetch from '@wordpress/api-fetch';
 
 const { __ } = wp.i18n; // Import __() from wp.i18n
 const { registerBlockType } = wp.blocks; // Import registerBlockType() from wp.blocks
-const { SelectControl, TextControl } = wp.components;
+const { SelectControl, TextControl, ToggleControl } = wp.components;
 
 const rsvpupcoming = [{label: 'Next event',value: 'next'},{label: 'Next event - RSVP on',value: 'nextrsvp'}];
-apiFetch( {path: '/wp-json/rsvpmaker/v1/future'} ).then( events => {
+apiFetch( {path: rsvpmaker_json_url+'future'} ).then( events => {
 	if(Array.isArray(events)) {
 		 events.map( function(event) { if(event.ID) { var title = (event.date) ? event.post_title+' - '+event.date : event.post_title; rsvpupcoming.push({value: event.ID, label: title }) } } );
 	}
@@ -33,12 +34,24 @@ apiFetch( {path: '/wp-json/rsvpmaker/v1/future'} ).then( events => {
 });
 
 const rsvptypes = [{value: '', label: 'None selected (optional)'}];
-apiFetch( {path: '/wp-json/rsvpmaker/v1/types'} ).then( types => {
+apiFetch( {path: rsvpmaker_json_url+'types'} ).then( types => {
 	if(Array.isArray(types))
 			types.map( function(type) { if(type.slug && type.name) rsvptypes.push({value: type.slug, label: type.name }) } );
 		else {
 			var typesarray = Object.values(types);
 			typesarray.map( function(type) { if(type.slug && type.name) rsvptypes.push({value: type.slug, label: type.name }) } );
+		}
+}).catch(err => {
+	console.log(err);
+});	
+
+const rsvpauthors = [{value: '', label: 'Any'}];
+apiFetch( {path: rsvpmaker_json_url+'authors'} ).then( authors => {
+	if(Array.isArray(authors))
+			authors.map( function(author) { if(author.ID && author.name) rsvpauthors.push({value: author.ID, label: author.name }) } );
+		else {
+			authors = Object.values(authors);
+			authors.map( function(author) { if(author.ID && author.name) rsvpauthors.push({value: author.ID, label: author.name }) } );
 		}
 }).catch(err => {
 	console.log(err);
@@ -117,6 +130,7 @@ registerBlockType( 'rsvpmaker/event', {
 	{label: 'Event with Form', value:''},
 	{label: 'Event with Button', value:'button'},
 	{label: 'Button Only', value:'button_only'},
+	{label: 'Form Only', value:'form'},
 	{label: 'Compact (Headline/Date/Button)', value:'compact'},
 	{label: 'Dates Only', value:'embed_dateblock'}] }
         onChange={ ( one_format ) => { setAttributes( { one_format: one_format } ) } }
@@ -176,6 +190,121 @@ registerBlockType( 'rsvpmaker/event', {
 	},
 } );
 
+registerBlockType( 'rsvpmaker/embedform', {
+	// Block name. Block names must be string that contains a namespace prefix. Example: my-plugin/my-custom-block.
+	title: __( 'RSVPMaker Embed Form' ), // Block title.
+	icon: 'clock', // Block icon from Dashicons → https://developer.wordpress.org/resource/dashicons/.
+	category: 'common', // Block category — Group blocks together based on common traits E.g. common, formatting, layout widgets, embed.
+	description: __('Displays the form associated with a single RSVPMaker event post'),
+	keywords: [
+		__( 'RSVPMaker' ),
+		__( 'Event' ),
+		__( 'Calendar' ),
+	],
+       attributes: {
+            post_id: {
+            type: 'string',
+            default: '',
+            },
+        },
+	edit: function( props ) {
+	const { attributes: { post_id, type, one_hideauthor, one_format, hide_past }, setAttributes, isSelected } = props;
+	if(post_id == '')
+		setAttributes( { post_id: 'next' } );
+
+	function showFormPrompt () {
+		return <p><strong>Click here to set options.</strong></p>
+	}
+
+	function showForm() {
+
+			return (
+				<form>
+<SelectControl
+        label={__("Select Post",'rsvpmaker')}
+        value={ post_id }
+        options={ rsvpupcoming }
+        onChange={ ( post_id ) => { setAttributes( { post_id: post_id } ) } }
+    />
+	</form>
+			);
+		}
+
+		return (
+			<div className={ props.className }>
+				<p class="dashicons-before dashicons-clock"><strong>RSVPMaker</strong>: Embed just the form for a single event.
+				</p>
+			{ isSelected && ( showForm() ) }
+			{ !isSelected && ( showFormPrompt() ) }
+			</div>
+		);
+	},
+
+	save: function() {
+		return null;
+	},
+} );
+
+registerBlockType( 'rsvpmaker/submission', {
+	// Block name. Block names must be string that contains a namespace prefix. Example: my-plugin/my-custom-block.
+	title: __( 'RSVPMaker Event Submission' ), // Block title.
+	icon: 'clock', // Block icon from Dashicons → https://developer.wordpress.org/resource/dashicons/.
+	category: 'common', // Block category — Group blocks together based on common traits E.g. common, formatting, layout widgets, embed.
+	description: __('Displays a Form for Submitting an Event for Approvoal'),
+	keywords: [
+		__( 'RSVPMaker' ),
+		__( 'Event' ),
+		__( 'Submission' ),
+	],
+       attributes: {
+            to: {
+            type: 'string',
+            default: '',
+            },
+            timezone: {
+				type: 'boolean',
+				default: false,
+			},
+		},
+	edit: function( props ) {
+	const { attributes: { to, timezone }, setAttributes, isSelected } = props;
+	function showFormPrompt () {
+		return <p><strong>Click here to set options.</strong></p>
+	}
+
+	function showForm() {
+
+			return (
+		<div>
+	<ToggleControl
+        label={__("Prompt for Timezone",'rsvpmaker')}
+        checked={ timezone }
+        onChange={ ( timezone ) => { setAttributes( { timezone } ) } }
+    />
+	<TextControl 
+		label={__("Notification Emails: To override default from Settings, enter one or more emails, separated by commas",'rsvpmaker')}
+		value={to}
+		onChange={ ( to ) => { setAttributes( { to } ) } }
+	/>
+	</div>
+			);
+		}
+
+		return (
+			<div className={ props.className }>
+				<p class="dashicons-before dashicons-clock"><strong>RSVPMaker</strong>: {__('Allow non-authenticated users to submit events for approval by an editor.')}
+				</p>
+			{ isSelected && ( showForm() ) }
+			{ !isSelected && ( showFormPrompt() ) }
+			</div>
+		);
+	},
+
+	save: function() {
+		return null;
+	},
+} );
+
 registerBlockType( 'rsvpmaker/upcoming', {
 	// Block name. Block names must be string that contains a namespace prefix. Example: my-plugin/my-custom-block.
 	title: __( 'RSVPMaker Upcoming Events' ), // Block title.
@@ -207,11 +336,19 @@ registerBlockType( 'rsvpmaker/upcoming', {
             type: {
                 type: 'string',
                 default: '',
-            },
+			},
+            exclude_type: {
+                type: 'string',
+                default: '',
+            },			
             no_events: {
                 type: 'string',
                 default: 'No events listed',
             },
+            author: {
+                type: 'string',
+                default: '',
+			},
             hideauthor: {
                 type: 'boolean',
                 default: false,
@@ -227,10 +364,10 @@ registerBlockType( 'rsvpmaker/upcoming', {
 	 */
 	edit: function( props ) {
 		// Creates a <p class='wp-block-cgb-block-toast-block'></p>.
-	const { attributes: { calendar, days, posts_per_page, hideauthor, no_events, nav, type }, setAttributes, isSelected } = props;
+	const { attributes: { calendar, days, posts_per_page, hideauthor, no_events, nav, type, exclude_type, author }, setAttributes, isSelected } = props;
 
 	function showFormPrompt () {
-		return <p><strong>Click here to set options.</strong></p>
+		return <p><strong>{__('Click here to set options.','rsvpmaker')}</strong></p>
 	}
 		
 	function showForm() {
@@ -275,6 +412,18 @@ registerBlockType( 'rsvpmaker/upcoming', {
         value={ type }
         options={ rsvptypes }
         onChange={ ( type ) => { setAttributes( { type: type } ) } }
+    />
+					<SelectControl
+        label={__("Author",'rsvpmaker')}
+        value={ author }
+        options={ rsvpauthors }
+        onChange={ ( author ) => { setAttributes( { author: author } ) } }
+    />
+					<SelectControl
+        label={__("Exclude Event Type",'rsvpmaker')}
+        value={ exclude_type }
+        options={ rsvptypes }
+        onChange={ ( exclude_type ) => { setAttributes( { exclude_type: exclude_type } ) } }
     />
 					<SelectControl
         label={__("Calendar Navigation",'rsvpmaker')}
@@ -366,7 +515,7 @@ registerBlockType( 'rsvpmaker/eventlisting', {
 	const { attributes: { days, posts_per_page, type, date_format }, setAttributes, isSelected } = props;
 
 	function showFormPrompt () {
-		return <p><strong>Click here to set options.</strong></p>
+		return <p><strong>{__('Click here to set options.','rsvpmaker')}</strong></p>
 	}
 		
 	function showForm() {
@@ -566,9 +715,6 @@ registerBlockType( 'rsvpmaker/stripecharge', {
 			options={ [
 				{ value: 'one-time', label: __( 'One time, fixed fee', 'rsvpmaker' ) },
 				{ value: 'schedule', label: __( 'Dues schedule', 'rsvpmaker' ) },
-				{ value: 'subscription:1 year', label: __( 'Subscription, yearly', 'rsvpmaker' ) },
-				{ value: 'subscription:6 months', label: __( 'Subscription, every 6 months', 'rsvpmaker' ) },
-				{ value: 'subscription:monthly', label: __( 'Subscription, monthly', 'rsvpmaker' ) },
 				{ value: 'donation', label: __( 'Donation', 'rsvpmaker' ) },
 			] }
 		/>
@@ -795,7 +941,7 @@ registerBlockType( 'rsvpmaker/upcoming-by-json', {
 
 function showTypes (data, index) {
 	if(index > 0)
-		typelist = typelist.concat(window.location.protocol+'//'+window.location.hostname + '/wp-json/rsvpmaker/v1/type/'+data.value + '\n'); 
+		typelist = typelist.concat(rsvpmaker_json_url+'type/'+data.value + '\n'); 
 }
 
 function showForm() {
@@ -830,7 +976,7 @@ function showFormPrompt () {
 
 		return (
 			<div className={ props.className }>
-				<p  class="dashicons-before dashicons-calendar-alt"><strong>RSVPMaker</strong>: Add an Events Listing that dynamically loads via JSON API endpoint
+				<p  class="dashicons-before dashicons-calendar-alt"><strong>RSVPMaker </strong>: Add an Events Listing that dynamically loads via JSON API endpoint
 				</p>
 			{ isSelected && ( showForm() ) }
 			{ !isSelected && ( showFormPrompt() ) }
@@ -850,3 +996,79 @@ function showFormPrompt () {
 		return null;
 	},
 } );
+
+registerBlockType( 'rsvpmaker/future-rsvp-links', {
+	// Block name. Block names must be string that contains a namespace prefix. Example: my-plugin/my-custom-block.
+	title: __( 'Future RSVP Links' ), // Block title.
+	icon: 'calendar-alt', // Block icon from Dashicons → https://developer.wordpress.org/resource/dashicons/.
+	category: 'common', // Block category — Group blocks together based on common traits E.g. common, formatting, layout widgets, embed.
+	description: __('Displays a list of links to the RSVP Form for upcoming events with RSVPs turned on'),
+	keywords: [
+		__( 'RSVPMaker' ),
+		__( 'Events' ),
+		__( 'Calendar' ),
+	],
+       attributes: {
+            limit: {
+                type: 'int',
+				default: 5,
+            },
+            skipfirst: {
+                type: 'boolean',
+                default: false,
+            },
+        },
+	/**
+	 * The edit function describes the structure of your block in the context of the editor.
+	 * This represents what the editor will render when the block is used.
+	 *
+	 * The "edit" property must be a valid function.
+	 *
+	 * @link https://wordpress.org/gutenberg/handbook/block-api/block-edit-save/
+	 */
+	edit: function( props ) {
+	const { attributes: { limit, skipfirst }, setAttributes, isSelected } = props;
+
+		return (
+			<div className={ props.className }>
+				<p  class="dashicons-before dashicons-calendar-alt"><strong>RSVPMaker </strong>: Display a list of links to the RSVP Form for upcoming events
+				</p>
+<div>
+<SelectControl
+        label={__("Limit",'rsvpmaker')}
+        value={ limit }
+        options={ [{label:'3',value: '3'},{label:'5',value: '5'},{label:'7',value: '7'},{label:'10',value: '10'}] }
+        onChange={ ( limit ) => { setAttributes( { limit } ) } }
+    />
+<ToggleControl
+        label={__("Skip First Date",'rsvpmaker')}
+        checked={ skipfirst }
+		help={__('For example, to pick up after an embedded date block that features the first event in the series.')}
+        onChange={ ( skipfirst ) => { setAttributes( { skipfirst } ) } }
+    />
+</div>		
+			</div>
+		);
+	},
+
+	/**
+	 * The save function defines the way in which the different attributes should be combined
+	 * into the final markup, which is then serialized by Gutenberg into post_content.
+	 *
+	 * The "save" property must be specified and must be a valid function.
+	 *
+	 * @link https://wordpress.org/gutenberg/handbook/block-api/block-edit-save/
+	 */
+	save: function( props ) {
+		return null;
+	},
+} );
+
+//default to full screen off for RSVPMaker and related documents
+if((rsvpmaker_type == 'rsvpemail') || (rsvpmaker_type == 'rsvpmaker'))
+{
+	const isFullscreenMode = wp.data.select( 'core/edit-post' ).isFeatureActive( 'fullscreenMode' ); 
+	if ( isFullscreenMode ) { 
+		wp.data.dispatch( 'core/edit-post' ).toggleFeature( 'fullscreenMode' ); 
+	}
+}
