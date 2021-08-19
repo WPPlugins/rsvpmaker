@@ -7,10 +7,10 @@ License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 5.6
 Requires at least: 5.0
-Tested up to: 5.5.1
-Stable tag: 8.0
+Tested up to: 5.8
+Stable tag: 9.0
 
-Schedule events, send invitations, track RSVPs, and collect PayPal payments.
+Schedule events, send invitations, track RSVPs, and collect payment via PayPal or Stripe.
 
 == Description ==
 
@@ -19,13 +19,13 @@ RSVPMaker is an event scheduling and RSVP tracking plugin for WordPress. Use it 
 * Schedule and promote events of all sorts: conferences, classes, seminars, speaking events, parties and weddings are a few common uses.
 * Register attendees, prompting them to enter whatever information you need, including the names of guests.
 * Collect money using PayPal or Stripe.
-* Promote your event on social media and send out email list invitations using the integration with MailChimp. Can also be used to for email newsletters based on blog posts or event roundups from your website.
+* Promote your event on social media and send out email list invitations using the integrations with MailChimp and MailPoet. Can also be used to for email newsletters based on blog posts or event roundups from your website.
 * Create webinars and other online events leveraging free resources like the YouTube Live service.
 * Use the Limited Time Content Gutenberg block -- a wrapper block that can include paragraphs, images, and other content -- to set a start and/or end time for the display of content. Useful for promoting events and limited time pricing on your home page or in the body of a blog post, without looking foolish if you forget to take down those promotions.
 
-https://youtu.be/gt6fE07a8bc
+https://youtu.be/NmwN1T9s44E
 
-RSVPMaker is free and open source, with no upsell to a premium version. We occasionally create custom features on contract, but where possible those enhancements are folded back into the core plugin code. RSVPMaker also aims to be developer-friendly, allowing you to build event-centric applications on top of it.
+RSVPMaker is free and open source, with no upsell to a premium version. The author is available to consult on customizations, but generally useful enhancements are folded back into the core plugin code. RSVPMaker also aims to be developer-friendly, allowing you to build event-centric applications on top of it.
 
 Creating and Managing Events
 
@@ -62,9 +62,11 @@ Polish: Jarosław Żeliński
 
 Norwegian: Thomas Nybø
 
+Turkish: Göksel UÇAK
+
 Thank you!
 
-POT source file for translators updated May 2020
+Translators please reach out to me if you want an updated POT source file
 
 == Installation ==
 
@@ -74,8 +76,7 @@ POT source file for translators updated May 2020
 1. Check that you have set the timezone for your site on the Settings -> General WordPress admin screen
 1. Add the Gutenberg block for the RSVPMaker events listing to a page on your site. For the Classic Editor, see the documentation for shortcodes you can use to create an events listing page, or a list of event headlines for the home page. Use the RSVPMaker widget if you would like to add an events listing to your WordPress sidebar.
 1. OPTIONAL: Depending on your theme, you may want to create a single-rsvpmaker.php template to prevent confusion between the post date and the event date (move the post date display code to the bottom or just remove it). A sample for the Twentyten theme is included with this distribution.
-1. OPTIONAL: To enable online payments for events, obtain a PayPal API signature and password.
-1. OPTIONAL: Install [RSVPMaker Excel](http://wordpress.org/extend/plugins/rsvpmaker-excel) if you want the ability to export RSVP reports to a spreadsheet.
+1. OPTIONAL: To enable online payments for events, obtain the necessary credentials from PayPal or Stripe to enter into RSVPMaker settings.
 
 For basic usage, you can also have a look at the [plugin homepage](http://www.rsvpmaker.com/).
 
@@ -98,7 +99,7 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
 == Credits ==
 
     RSVPMaker
-    Copyright (C) 2010-2020 David F. Carr
+    Copyright (C) 2010-2021 David F. Carr
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -117,6 +118,279 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
     the HTML of email messages provided by the [Emogrifier](https://github.com/MyIntervals/emogrifier) library.
 
 == Changelog ==
+
+= 8.9.8 =
+
+* More consistency between PayPal and Stripe integrations
+
+= 8.9.4 =
+
+* Fine tune date table routines
+
+= 8.9.3 =
+
+* Check that event timestamps, deadlines are set properly.
+
+= 8.9.2 =
+
+* Test whether PayPal and Stripe keys are valid
+
+= 8.9.1 =
+
+* Updates to PayPal integration
+* Option to show both Stripe and PayPal buttons - toggle on in Stripe block
+* Separate PayPal payment block
+
+= 8.9 =
+
+* Updated translation POT file
+* Updated French translation with content from https://translate.wordpress.org/projects/wp-plugins/rsvpmaker
+
+= 8.8.9 =
+
+* Caching of event attributes using transient
+
+= 8.8.6 =
+
+* Updates to email queue functions
+
+= 8.8.5 =
+
+* Utility for checking database tables added to Cleanup RSVPMaker (under Tools)
+
+= 8.8.3 =
+
+* Simplified email template for group email function.
+
+= 8.8.1 =
+
+* Fix for MailChimp integration
+
+= 8.7.9 =
+
+* Delayed send option for RSVP Mail Utility
+
+* Turkish translation care of Göksel UÇAK
+
+= 8.7.4 =
+
+* Security fix
+
+= 8.7.2 =
+
+* Fix to calendar navigation 
+
+= 8.7.1 =
+
+* Switched from strftime to wp_date to take advantage of WordPress internationalization functions for dates
+
+= 8.7 =
+
+* Consistency check after event dates are updated
+* Timezone conversion API tweaked to prevent inappropriate display when two region/city zones are effectively same timezone
+
+= 8.6.9 =
+
+* Email reminder to do Create/Update after template update
+
+= 8.6.8 =
+
+* If timezone conversions are active, they're now displayed automatically if the user's timezone is diff from event local time
+* User can switch to display timezones other than ones reported by JavaScript
+
+= 8.6.7 =
+
+* Refinements to timezone adjustment functions
+* Fine tuning rsvpmaker/next-events
+
+= 8.6.5 =
+
+* rsvpmaker/next-events block
+* Tweaks to projected events function (timezone adjustment)
+
+= 8.6.3 =
+
+* When viewing a specific post status like draft or trashed, show all events, not just future.
+
+= 8.6.1 =
+
+* Fix csv export issue
+* Prompt in editor for individual event in series (edit template instead?)
+
+= 8.6 =
+
+* Check post status on autorenew templates
+* Updates to RSVPMaker cleanup tool
+
+= 8.5.8 =
+
+* Using input type="time" on setup form
+
+= 8.5.7 =
+
+* Correct issue with rsvpmaker/schedule block
+
+= 8.5.6 =
+
+* More efficient date and time formatting
+
+= 8.5.5 =
+
+* Better handling of the events database upgrade, particularly for large databases
+* Better fixing of dates with missing enddate.
+
+= 8.5.2 =
+
+* For MailPoet integration, custom:rsvpmaker_youtube shortcode for embedding preview image for a video
+
+= 8.5.1 =
+
+* New API endpoint wp-json/rsvpmaker/v1/events_with_timezone for future events with timezone information
+
+= 8.4.8 =
+
+* Updates to MailPoet and Stripe integration features
+
+= 8.4.5 =
+
+* Improved shortcodes display for MailPoet
+
+= 8.4.4 =
+
+* MailPoet shortcodes widget displayed in the notices header with show/hide toggle
+
+= 8.4.3 =
+
+* Change name space on included MailChimp library to avoid conflicts with other plugins
+
+= 8.4.2 =
+
+* MailPoet integration
+
+= 8.4 =
+
+* Another adjustment to HTML output, specifically for dates and calendar icons at the top of each block.
+* Better way of checking whether rsvpmaker_event table needs to be updated
+
+= 8.3.8 =
+
+* Fix to group email functions.
+
+= 8.3.7 =
+
+* Fix for HTML output error
+
+= 8.3.5 =
+
+* Fixes related to updated custom table for event dates
+
+= 8.3.2 =
+
+* Bot account added to RSVPMailer Utilities
+* Bug fix SQL reference missing $wpdb
+
+= 8.3.1 =
+
+* Tweaks for Toastmasters integration
+* Fixed bug in email template setup
+* Moved server side block registration to rsvpmaker.php (was in gutenberg source folder)
+
+= 8.2.8 =
+
+* Alternative RSVP Forms, such as variant for webinars
+* Restored calendar button on event setup form
+* CSS fix for forms to display correctly with the Twenty Twenty One theme
+
+= 8.2.7 =
+
+* Better cross-browser support for countdown block
+
+= 8.2.6 =
+
+* Tweaked countdown timer block to allow you to use next event (or next event with rsvp on) instead of specifying event ID. Added options for what to display after the countdown expires.
+* Fix for glitch in Quick Edit options for setting event dates.
+
+= 8.2.4 =
+
+* New Countdown Timer block. Can be used within an event or on another page or post where you specify the event you want to count down to.
+* Fix issue with Stripe code and minification
+
+= 8.2.1 =
+
+* Fixing confirmation / reminder links on RSVP Options page
+
+= 8.1.9 =
+
+* New template UI more consistent with datetime UI for new events
+* Fix timezone convert link for email
+* Limit quick edit UI for setting dates to events (not templates or special documents)
+
+= 8.1.8 =
+
+* Multiple event entry screen lets you add blanks for additional events (up to 50).
+* Updated video demo included in readme.txt
+
+= 8.1.7 =
+
+* Further refinements to timezone conversion and new date/time editing UI
+
+= 8.1.6 =
+
+* Bug fix, new template creation
+
+= 8.1.5 =
+
+* Additional validation for dates. Removed reference to JQuery UI datepicker
+
+= 8.1.4 =
+
+* New date setup UI allows you to enter dates in either free text or SQL format
+* Quickly Setup Multiple Event Posts screen also uses this format. Good for setting up a series of events on the same day (for example, sessions within a conference) or on subsequent days.
+
+= 8.1.1 =
+
+* Timezone conversion now applied to blocks and cells in tables with tz-convert class (hyphen not underscore)
+* For tables, use tz-table1, tz-table2, tz-table3 class on table to target 1st, 2nd or 3rd column
+* Gutenberg fix to make rsvpmaker-type taxonomy display properly
+* RSVPMaker Schedule block now allows you to specify that Show in my timezone button should be displayed
+* RSVPMaker Setup screen now allows you to quickly specify a series of events without a template. Enter a few paragraphs of text and edit further later. Event Type and basic parameters can be specified.
+
+= 8.1.0 =
+
+* Show in my timezone button will now convert times in paragaphs, headings, or other blocks tagged with "tz_convert"
+* Also applied to cells of a table where the table is tagged with the class "tz_convert"
+
+= 8.0.9 =
+
+* Updated way of handling multi-date events, works better with Gutenberg editor and other updated code
+* Updates to iCal export and add to Google for multi-date events
+
+= 8.0.8 =
+
+* Don't run inliner on emails with no html
+
+= 8.0.7 =
+
+* AJAX fix for RSVP Options page
+* Correct end time for iCal calendar items
+
+= 8.0.6 =
+
+* Added timezone / calendar icons back to setup page
+* Option to revert to default confirmation message or default form
+
+= 8.0.5 =
+
+* Fix for white screen issue when creating new events or templates (theme or plugin conflict?)
+
+= 8.0.2 =
+
+* Dropping support for multi-date events. Use templates instead.
+
+= 8.0.1 =
+
+* Workaround for problem with event end time gutenberg component
+* Bug fix for template listings
 
 = 7.9.9 =
 
@@ -172,7 +446,7 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
 = 7.8.3 =
 
 * Additional security fixes required by wordpress.org plugin team
-* MailChimp API functions more clearly bundled as an external library https://github.com/drewm/mailchimp-api
+* MailChimp API functions more clearly bundled as an external library https://github.com/DrewM/mailchimp-api
 * Stripe report screen now allows you to fetch records of past transactions, including fees and refunds
 
 = 7.8.2 =

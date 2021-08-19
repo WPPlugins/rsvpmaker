@@ -11,6 +11,7 @@ import { __experimentalGetSettings } from '@wordpress/date';
 const settings = __experimentalGetSettings();
 // To know if the current timezone is a 12 hour time with look for "a" in the time format
 // We also make sure this a is not escaped by a "/"
+
 const is12HourTime = /a(?!\\)/i.test(
 	settings.formats.time
 		.toLowerCase() // Test only the lower case a
@@ -220,21 +221,18 @@ var MetaEndDateControl = wp.compose.compose(
 	} ),
 	withSelect( function( select, props ) {
 		let metaValue = select( 'core/editor' ).getEditedPostAttribute( 'meta' )[props.timeKey];
-		console.log('end time meta value');
-		console.log(metaValue);
 		var hour = '';
 		var minutes = '';
 		var parts;
+		if(metaValue == 'Array')
+			metaValue = '12:00';
 		if((typeof metaValue === 'string') && (metaValue.indexOf(':') > 0))
 			parts = metaValue.split(':');
 		else
 			{	
 				parts = ['12','00'];
-				console.log('props type '+props.type);
 				if(props.type == 'date') {
 					var time = select( 'core/editor' ).getEditedPostAttribute( 'meta' )['_rsvp_date'];
-					console.log('event time');
-					console.log(time);
 					var p = time.split('/ :/');
 					var h = parseInt(p[1])+1;
 					if(h < 10)
@@ -250,13 +248,10 @@ var MetaEndDateControl = wp.compose.compose(
 					hour = '0'+h.toString();
 					hour = h.toString();
 					parts = [hour,minutes];
-					console.log(parts);
 				}
 
 				}
 		let display = select( 'core/editor' ).getEditedPostAttribute( 'meta' )[props.statusKey];
-		console.log('end time display');
-		console.log(display);
 		return {
 			parts: parts,
 			display: display,
@@ -272,7 +267,6 @@ var MetaEndDateControl = wp.compose.compose(
 			if((typeof minutes === 'undefined') || !minutes)
 				minutes = '00';
 			var newend = hour.value+':'+minutes.value;
-			console.log('newend '+newend);
 			return newend;
 		}
 
@@ -280,14 +274,20 @@ var MetaEndDateControl = wp.compose.compose(
 			props.setMetaValue(getTimeValues());
 		}
 
-		if(props.display != 'set')
+		if((props.display != 'set') && (props.display.search('ulti') < 0) )
 		return <SelectControl
 			label="Time Display"
 			value={props.display}
 			options={ [
 				{ label: 'End Time Not Displayed', value: '' },
 				{ label: 'Show End Time', value: 'set' },
-				{ label: 'Add Day / Do Not Show Time', value: 'allday' },
+				{ label: 'All Day / Time Not Shown', value: 'allday' },
+				{ label: '2 Days / Time Not Shown', value: 'multi|2' },
+            { label: '3 Days / Time Not Shown', value: 'multi|3' },
+            { label: '4 Days / Time Not Shown', value: 'multi|4' },
+            { label: '5 Days / Time Not Shown', value: 'multi|5' },
+            { label: '6 Days / Time Not Shown', value: 'multi|6' },
+            { label: '7 Days / Time Not Shown', value: 'multi|7' },
 			] }
 			onChange={function( content ) {
 				props.setDisplay( content );
@@ -301,7 +301,13 @@ var MetaEndDateControl = wp.compose.compose(
 			options={ [
 				{ label: 'End Time Not Displayed', value: '' },
 				{ label: 'Show End Time', value: 'set' },
-				{ label: 'Add Day / Do Not Show Time', value: 'allday' },
+				{ label: 'All Day / Time Not Shown', value: 'allday' },
+				{ label: '2 Days / Time Not Shown', value: 'multi|2' },
+            { label: '3 Days / Time Not Shown', value: 'multi|3' },
+            { label: '4 Days / Time Not Shown', value: 'multi|4' },
+            { label: '5 Days / Time Not Shown', value: 'multi|5' },
+            { label: '6 Days / Time Not Shown', value: 'multi|6' },
+            { label: '7 Days / Time Not Shown', value: 'multi|7' },
 			] }
 			onChange={function( content ) {
 				props.setDisplay( content );
@@ -356,24 +362,28 @@ var MetaTemplateEndDateControl = wp.compose.compose(
 		//inner function to handle change
 		function setHour(hour) {
 			var newtime = hour+':'+props.parts[1];
-			console.log(newtime);
 			setMetaValue(newtime);
 		}
 
 		function setMinutes(minutes) {
 			var newtime = props.parts[0]+':'+minutes;
-			console.log(newtime);
 			setMetaValue(newtime);
 		}
 
-		if(props.display != 'set')
+		if((props.display != 'set') && (props.display.search('ulti') < 0) )
 		return <SelectControl
 			label="Time Display"
 			value={props.display}
 			options={ [
 				{ label: 'End Time Not Displayed', value: '' },
 				{ label: 'Show End Time', value: 'set' },
-				{ label: 'Add Day / Do Not Show Time', value: 'allday' },
+				{ label: 'All Day / Time Not Shown', value: 'allday' },
+				{ label: '2 Days / Time Not Shown', value: 'multi|2' },
+            { label: '3 Days / Time Not Shown', value: 'multi|3' },
+            { label: '4 Days / Time Not Shown', value: 'multi|4' },
+            { label: '5 Days / Time Not Shown', value: 'multi|5' },
+            { label: '6 Days / Time Not Shown', value: 'multi|6' },
+            { label: '7 Days / Time Not Shown', value: 'multi|7' },
 			] }
 			onChange={function( content ) {
 				props.setDisplay( content );
@@ -387,7 +397,13 @@ var MetaTemplateEndDateControl = wp.compose.compose(
 			options={ [
 				{ label: 'End Time Not Displayed', value: '' },
 				{ label: 'Show End Time', value: 'set' },
-				{ label: 'Add Day / Do Not Show Time', value: 'allday' },
+				{ label: 'All Day / Time Not Shown', value: 'allday' },
+				{ label: '2 Days / Time Not Shown', value: 'multi|2' },
+            { label: '3 Days / Time Not Shown', value: 'multi|3' },
+            { label: '4 Days / Time Not Shown', value: 'multi|4' },
+            { label: '5 Days / Time Not Shown', value: 'multi|5' },
+            { label: '6 Days / Time Not Shown', value: 'multi|6' },
+            { label: '7 Days / Time Not Shown', value: 'multi|7' },
 			] }
 			onChange={function( content ) {
 				props.setDisplay( content );
@@ -444,7 +460,7 @@ var MetaDateControl = wp.compose.compose(
 		return {
 			setMetaValue: function( metaValue ) {
 				metaValue = metaValue.replace('T',' ');
-				apiFetch({path: rsvpmaker_json_url+'clearcache/'+rsvpmaker_ajax.event_id});
+				apiFetch({path: 'rsvpmaker/v1/clearcache/'+rsvpmaker_ajax.event_id});
 				dispatch( 'core/editor' ).editPost(
 					{ meta: { [ props.metaKey ]: metaValue } }
 				);

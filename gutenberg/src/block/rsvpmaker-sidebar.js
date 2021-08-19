@@ -18,7 +18,7 @@ function related_link() {
 
 const RSVPMakerSidebarPlugin = function() {
 if(typeof rsvpmaker_ajax === 'undefined')
-		return null; //not an rsvpmaker post
+	return null; //not an rsvpmaker post
 const end_times = Array();
 const end_times_display = Array();
 var datecount = '';
@@ -27,12 +27,9 @@ var additional_dates = '';
 var time_display = '';
 const rsvpdates = Array();
 
-if(rsvpmaker_ajax._rsvp_count && (rsvpmaker_ajax._rsvp_count != '1'))
-	additional_dates = 'This event spans multiple dates ('+rsvpmaker_ajax._rsvp_count+' total)';
 var post_id = wp.data.select( 'core/editor' ).getEditedPostAttribute( 'id' );
 if(rsvpmaker_ajax.special)
 	{
-		
 	return (
 		el(
 			wp.editPost.PluginPostStatusInfo,
@@ -55,14 +52,17 @@ if(rsvpmaker_ajax.special)
 			wp.editPost.PluginPostStatusInfo,
 			{},
 <div>
+{(!rsvpmaker_ajax.special && !rsvpmaker_ajax.template_msg && 
+<div>
 <h3>RSVPMaker {__('Event Date','rsvpmaker')}</h3>
 {rsvpmaker_ajax.top_message}
-{(!rsvpmaker_ajax.special && !rsvpmaker_ajax.template_msg && (rsvpmaker_ajax._rsvp_count == '1') && 
-<div><MetaDateControl metaKey='_rsvp_dates' />
-<MetaEndDateControl type="date" statusKey="_firsttime" timeKey="_endfirsttime" /></div>
+<MetaDateControl metaKey='_rsvp_dates' />
+<MetaEndDateControl type="date" statusKey="_firsttime" timeKey="_endfirsttime" />
+</div>
 )}
-{(rsvpmaker_ajax._rsvp_count > '1') && <p><a href={rsvpmaker_ajax.rsvpmaker_details} >{__('Edit Multiple Dates')}</a></p>}
 {(rsvpmaker_ajax.projected_url && <div>
+<h3>RSVPMaker Template <a href={rsvpmaker_ajax.projected_url}>(Create/Update)</a></h3>
+{rsvpmaker_ajax.top_message}
 			<div class="sked_frequency">
 			<p class="varies"><MetaFormToggle
 			label="Varies" 
@@ -212,8 +212,9 @@ label={__('Collect RSVPs','rsvpmaker')}
 metaKey="_rsvp_on"/>
 
 <div class="rsvpmaker_related">
+<p>{__('Event display and RSVP confirmation options can be edited through the RSVPMaker sidebar (calendar icon above).')}</p>
+<p>{__('For complex event pricing and a few other special-purpose options, follow the link below.')}</p>
 <p>{related_link()}</p>
-<p>{__('Basic options can be edited through the RSVPMaker sidebar (calendar icon above).')}</p>
 </div>
 {rsvpmaker_ajax.bottom_message}
 </div>
@@ -244,6 +245,24 @@ if(typeof rsvpmaker_ajax !== 'undefined')
 wp.plugins.registerPlugin( 'rsvpmaker-sidebar-postpublish', {
 	render: RSVPPluginPostPublishPanel,
 } );
+
+if(("undefined" !== typeof rsvpmaker_ajax) && rsvpmaker_ajax.template_url) {
+	wp.data.dispatch('core/notices').createNotice(
+		'info', // Can be one of: success, info, warning, error.
+		__('You are editing one event in a series defined by a template. To make changes you can apply to the whole series of events, switch to editing the template.'), // Text string to display.
+		{
+			id: 'rsvptemplateedit', //assigning an ID prevents the notice from being added repeatedly
+			isDismissible: true, // Whether the user can dismiss the notice.
+			// Any actions the user can perform.
+			actions: [
+				{
+					url: rsvpmaker_ajax.template_url,
+					label: rsvpmaker_ajax.template_label,
+				},
+			]
+		}
+	);	
+}
 
 if((typeof rsvpmaker_ajax !== 'undefined' ) && rsvpmaker_ajax.projected_url) {
 

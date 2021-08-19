@@ -1,3 +1,7 @@
+.daily-schedule-event-types {
+    margin-top: 1em;
+}
+
 article.rsvpmaker div.entry-meta {
 	display: none;
 }
@@ -6,17 +10,21 @@ h1.rsvpmaker-entry-title {
 margin-bottom: 0.1em;
 }
 
-form#rsvpmaker_jumpform {
+form.rsvpmaker_jumpform {
 	clear: both;
 	padding-top: 10px;
 	padding-bottom: 10px;
 }
-input.jump {
-	width: 8em;
+input.jumpmonth {
+	width: 3em;
+	display: inline;
+}
+input.jumpyear {
+	width: 5em;
 	display: inline;
 }
 .rsvpmaker_nav {
-float: right;
+text-align: center;
 }
 p.rsvpmeta {
 font-size: small;
@@ -70,6 +78,12 @@ width: 25%;
 }
 #rsvpform input[type=text], #rsvpform input[type=email], #rsvpform select {
 max-width: 70%
+}
+#rsvpform input[type=checkbox], #rsvpform input[type=radio]{
+	min-width: auto !important;
+    width: 1.25em !important;
+    height: 1.25em !important;
+    display: inline-block !important;
 }
 #cpcalendar td, #cpcalendar th {
     text-overflow: ellipsis;
@@ -199,6 +213,28 @@ div.rsvpmaker-schedule-item {
 
 p.daily-schedule-event-types {
     clear: both;
+}
+
+.countdowndigits-line {
+    font-size: 40px;
+}
+
+/* smaller on mobile */
+@media screen and (max-width: 400px) {
+	.countdowndigits-line {
+		font-size: 30px;
+	}
+}
+
+.countdowndigits {
+    display: inline-block;
+    min-width: 1.5em;
+    text-align: center;
+}
+#rsvpform {
+    padding-left: 5px;
+    padding-right: 5px;
+    padding-bottom: 5px;
 }
 
 /*! jQuery UI - v1.11.4 - 2016-05-11

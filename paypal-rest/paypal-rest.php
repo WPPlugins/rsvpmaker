@@ -1,6 +1,54 @@
 <?php
 require_once 'vendor/autoload.php';
+use PayPalCheckoutSdk\Core\PayPalHttpClient;
+use PayPalCheckoutSdk\Core\SandboxEnvironment;
+use PayPalCheckoutSdk\Core\ProductionEnvironment;
+use PayPalCheckoutSdk\Orders\OrdersCreateRequest;
+use BraintreeHttp\HttpException;
+
 $paypal_rest_keys = get_rspmaker_paypal_rest_keys();
+
+function rsvpmaker_paypal_test_connection($type = 'live') {
+  global $paypal_rest_keys;
+  try {
+    if('live' == $type)
+      $environment = new ProductionEnvironment($paypal_rest_keys['client_id'], $paypal_rest_keys['client_secret']);
+    else
+      $environment = new SandBoxEnvironment($paypal_rest_keys['sandbox_client_id'], $paypal_rest_keys['sandbox_client_secret']);
+  }
+  catch (HttpException $e) {
+    return '<span style="color:red;">'.$e->error_description.'</span>';
+  }
+  catch (Exception $e) {
+    return '<span style="color:red;">'.var_export($e,true).'</span>';
+  }
+  $client = new PayPalHttpClient($environment);
+  $request = new OrdersCreateRequest();
+$request->prefer('return=representation');
+$request->body = [
+                     "intent" => "CAPTURE",
+                     "purchase_units" => [[
+                         "reference_id" => "test_ref_id1",
+                         "amount" => [
+                             "value" => "100.00",
+                             "currency_code" => "USD"
+                         ]
+                     ]],
+                     "redirect_urls" => [
+                          "cancel_url" => "https://example.com/cancel",
+                          "return_url" => "https://example.com/return"
+                     ] 
+                 ];
+
+try {
+    // Call API with your client and get a response for your call
+    $response = $client->execute($request);    
+    // If call returns body in response, you can get the deserialized version from the result attribute of the response
+}catch (HttpException $ex) {
+    return '<span style="color: red;">'.$ex->statusCode . ' '.  $ex->getMessage().'</span>';
+}
+return '<span style="color:green; font-weight:bold">'.__('Connected','rsvpmaker').'</span>';
+}
 
 function paypal_verify_rest () {
     if(isset($_REQUEST['paypal_verify']))
@@ -8,23 +56,36 @@ function paypal_verify_rest () {
         require_once 'rsvpmaker/GetOrder.php';
         $request_body = file_get_contents('php://input');        
         $data = json_decode($request_body);
+        rsvpmaker_debug_log($data,'paypal data');
         $order_id = empty($data->orderID) ? 0 : $data->orderID;
         $pporder = new RSVPMakerGetOrder;
+        rsvpmaker_debug_log($pporder,'paypal pp order object');
         $pporder->getOrder($order_id);
+        do_action('rsvpmaker_paypal_confirmation_tracking',$data);
         die();
     }
 }
 
 add_action('init','paypal_verify_rest');
 
-function rsvpmaker_paypal_button ($amount, $currency_code = 'USD', $description='', $rsvp_id = 0) {
-
+//rsvpmaker_paypal_button( $charge, $rsvp_options['paypal_currency'], $post->post_title, array('rsvp'=>$rsvp_id,'event' => $post->ID) )
+function rsvpmaker_paypal_button ($amount, $currency_code = 'USD', $description='', $vars = array()) {
   global $paypal_rest_keys, $post;
+  if(empty($paypal_rest_keys['client_id']) && empty($paypal_rest_keys['sandbox_client_id']))
+    return;
+
+  $rsvp_id = (empty($vars['rsvp'])) ? 0 : $vars['rsvp'];
+  $event = (empty($vars['event'])) ? $post->ID : $vars['event'];
   if($paypal_rest_keys['sandbox'])
       $paypal_client_id = $paypal_rest_keys['sandbox_client_id'];
   else
       $paypal_client_id = $paypal_rest_keys['client_id'];
-  $verify = ($rsvp_id) ? '/?paypal_verify=1&rsvp='.$rsvp_id.'&event='.$post->ID : '/?paypal_verify=1';
+  $verify = '/?paypal_verify=1'; //($rsvp_id) ? '/?paypal_verify=1&rsvp='.$rsvp_id.'&event='.$post->ID : 
+  foreach($vars as $key => $value)
+    $verify .= '&'.$key.'='.$value;
+  $vars['amount'] = $amount;
+  $vars['description'] = $description;
+  $tracking = add_post_meta($post->ID,'rsvpmaker_paypal_tracking',$vars);
   ob_start();
   ?>
   <script
@@ -73,7 +134,7 @@ function rsvpmaker_paypal_button ($amount, $currency_code = 'USD', $description=
           //document.getElementById("paypal-button-container").innerHTML = '<div class="rsvpmakerpaypalresult"><h2>PayPal</h2>'+myJSon.result.payment_confirmation_message+'</div>';
           if(myJson.statusCode == 200) {
             console.log('Now, check for confirmation message');
-            fetch(rsvpmaker_json_url+'paypalsuccess/<?php echo $post->ID; ?>/<?php echo $rsvp_id; ?>')
+            fetch(rsvpmaker_json_url+'paypalsuccess/<?php echo $event; ?>/<?php echo $tracking; ?>')
             .then((response) => {
               return response.json();
             })
@@ -104,4 +165,42 @@ function rsvpmaker_paypal_button ($amount, $currency_code = 'USD', $description=
         return ob_get_clean();
   }
 
+function rsvpmaker_paypay_button_embed($atts) {
+//rsvpmaker_paypal_button( $charge, $rsvp_options['paypal_currency'], $post->post_title, array('rsvp'=>$rsvp_id,'event' => $post->ID) )
+global $rsvp_options;
+global $paypal_rest_keys, $post;
+if(empty($paypal_rest_keys['client_id']) && empty($paypal_rest_keys['sandbox_client_id']))
+  return;
+if(empty($atts['amount']) || !is_numeric($atts['amount']))
+  return;
+ 
+$explanation = (empty($atts['paypal'])) ? '' : '<p>'.__('Or pay with PayPal','rsvpmaker').'</p>';
+
+$currency_symbol = '';
+
+if ( isset( $rsvp_options['paypal_currency'] ) ) {
+
+  if ( $rsvp_options['paypal_currency'] == 'USD' ) {
+
+    $currency_symbol = '$';
+
+  } elseif ( $rsvp_options['paypal_currency'] == 'EUR' ) {
+
+    $currency_symbol = '€';
+  }
+}
+
+$charge = $atts['amount'];
+$description = (empty($atts['description'])) ? 'charge from '.$_SERVER['SERVER_NAME'] : sanitize_text_field($atts['description']);
+$output = $explanation . rsvpmaker_paypal_button( $charge, $rsvp_options['paypal_currency'], $description, array('tracking'=>'shortcode-test') );
+
+$show = ( ! empty( $atts['showdescription'] ) && ( $atts['showdescription'] == 'yes' ) ) ? true : false;
+if ( $show && empty($atts['paypal']) ) {
+  $output .= sprintf( '<p>%s %s<br />%s</p>', esc_html( $currency_symbol.$atts['amount'] ), esc_html( $rsvp_options['paypal_currency'] ), esc_html( $atts['description'] ) );
+}
+
+return $output;
+}
+
+add_shortcode('rsvpmaker_paypay_button','rsvpmaker_paypay_button_embed');
 ?>
