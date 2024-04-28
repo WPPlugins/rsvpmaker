@@ -41,8 +41,6 @@ if ( $chosen ) {
 
 	$editorsnote['note'] = $note;
 
-
-
 	if ( ! empty( $editorsnote['add_to_head'] ) ) {
 
 		$subject .= ' - ' . $editorsnote['add_to_head'];
@@ -82,7 +80,7 @@ if ( $rsvpmaker_cron_context && $cron_active ) {
 
 	$scheduled_email = get_post_meta( $post->ID, 'scheduled_email', true );
 
-	$chimp_options = get_option( 'chimp' );
+	$chimp_options = get_option( 'chimp', array() );
 
 	if ( ! empty( $scheduled_email ) ) {
 
@@ -241,7 +239,9 @@ if ( $rsvpmaker_cron_context && $cron_active ) {
 
 	}
 }
-$html = preg_replace('/<img [^>]+srcset[^>]+>/m','',$html);
+$html = preg_replace('/srcset="[^"]+"/m','',$html);
+$html = preg_replace('/sizes="[^"]+"/m','',$html);
+//$html = preg_replace('/<img [^>]+srcset[^>]+>/m','',$html);
 $html = preg_replace('/<\/{0,1}noscript>/','',$html);
 
 $preview = str_replace( '*|MC:SUBJECT|*', 'Email: ' . $post->post_title, $html );

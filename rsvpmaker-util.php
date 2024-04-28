@@ -33,23 +33,232 @@ if(!function_exists('get_rsvpmaker_timestamp')) {
 	}	
 }
 
+function add_rsvpmaker_event($post_id,$date,$enddate='',$display_type='',$tz='') {
+	global $rsvp_options, $wpdb;
+	$ts_start = rsvpmaker_strtotime($date);
+	if($enddate)
+	{
+		$ts_end = rsvpmaker_strtotime($enddate);
+	}
+	else {
+		$ts_end = $ts_start + HOUR_IN_SECONDS;
+		$enddate = rsvpmaker_date('Y-m-d H:i:s',$ts_end);
+	}
+	if(!$tz)
+		$tz = get_option('timezone_string');
+	$values = array('event' => $post_id, 'post_title' => get_the_title($post_id), 'ts_start' => $ts_start,'ts_end' => $ts_end, 'date' => $date, 'enddate' => $enddate, 'display_type' => '', 'timezone' => $tz);
+
+	if($wpdb->get_var('SELECT event from '.$wpdb->prefix."rsvpmaker_event where event=$post_id") )
+		$wpdb->update($wpdb->prefix."rsvpmaker_event",$values,array('event' => $post_id));
+	else
+		$wpdb->insert($wpdb->prefix."rsvpmaker_event",$values);
+}
+
+add_action('save_post','add_rsvpmaker_new_event_defaults',12,3);
+//from wp_insert_post action
+function add_rsvpmaker_new_event_defaults($post_id,$post,$is_update) {
+	global $rsvp_options,$wpdb;
+	if(($post->post_status != 'auto-draft') || $is_update || ($post->post_type != 'rsvpmaker' && $post->post_type != 'rsvpmaker_template') )
+		return;
+	if($post->post_type == 'rsvpmaker_template')
+	{
+		rsvpmaker_defaults_for_post($post_id);
+		return;
+	}
+	if(isset($_GET['t']))
+	{
+	$t = intval($_GET['t']);
+	add_post_meta($post_id,'_meet_recur',$t);
+	rsvpmaker_copy_metadata($t, $post_id);
+	//alter this for template
+	$mins = ($rsvp_options['defaultmin'] > 10) ? $rsvp_options['defaultmin'] : '00';
+	$tstring = $rsvp_options['defaulthour'].':'.$mins.':00';
+	$time = rsvpmaker_strtotime($tstring);
+	$endtime = $time + HOUR_IN_SECONDS;
+	$tz = get_option('timezone_string');
+	$nv = array('event'=>$post_id, 'ts_start'=>$time, 'ts_end'=>$endtime, 'date'=>rsvpmaker_date('Y-m-d H:i:s',$time), 'enddate'=>rsvpmaker_date('Y-m-d H:i:s',$endtime), 'display_type'=>'', 'timezone'=>$tz);
+	$wpdb->insert($wpdb->prefix."rsvpmaker_event",$nv);
+}
+else
+{
+	$mins = ($rsvp_options['defaultmin'] > 10) ? $rsvp_options['defaultmin'] : '00';
+	$tstring = $rsvp_options['defaulthour'].':'.$mins.':00';
+	$time = rsvpmaker_strtotime($tstring);
+	$endtime = $time + HOUR_IN_SECONDS;
+	$tz = get_option('timezone_string');
+	$nv = array('event'=>$post_id, 'ts_start'=>$time, 'ts_end'=>$endtime, 'date'=>rsvpmaker_date('Y-m-d H:i:s',$time), 'enddate'=>rsvpmaker_date('Y-m-d H:i:s',$endtime), 'display_type'=>'', 'timezone'=>$tz);
+	$wpdb->insert($wpdb->prefix."rsvpmaker_event",$nv);
+	rsvpmaker_defaults_for_post($post_id);	
+}
+}
+
+function rsvp_default_content_from_template($content) {
+	global $wpdb, $post;
+	if(isset($_GET['t'])) {
+		$t = intval($_GET['t']);
+		$tpl = get_post($t);
+		$content = $tpl->post_content;
+	}
+	return $content;
+}
+
+add_action('admin_init','copy_to_rsvp_template');
+
+function copy_to_rsvp_template() {
+	global $wpdb,$current_user;
+	if(isset($_GET['copy_to_rsvp_template'])) {
+		$from = intval($_GET['copy_to_rsvp_template']);
+		$source = get_post($from);
+		$new['post_content'] = $source->post_content;
+		$new['post_type'] = 'rsvpmaker_template';
+		$new['post_title'] = '';
+		$new['post_status'] = 'draft';
+		$new['post_author'] = $current_user->ID;
+		$post_id = wp_insert_post($new);
+
+		$from = intval($_GET['copy_to_rsvp_template']);
+		$sql = "select * from $wpdb->postmeta WHERE post_id=" . $from;
+		$results = $wpdb->get_results( $sql );
+		$docopy = array( '_add_timezone', '_convert_timezone', '_calendar_icons', 'tm_sidebar', 'sidebar_officers' );
+		if ( is_array( $results ) ) {
+			foreach ( $results as $row ) {
+				if ( ( strpos( $row->meta_key, 'rsvp' ) && ( $row->meta_key != '_rsvp_dates' ) ) || ( in_array( $row->meta_key, $docopy ) ) ) {
+					update_post_meta( $post_id, $row->meta_key, $row->meta_value );
+				}
+			}
+		}
+		$loc = admin_url("post.php?action=edit&post=".$post_id);
+		wp_redirect($loc);
+		exit;		
+	}
+}
+
+function rsvp_default_title_from_template($content) {
+	if(isset($_GET['t'])) {
+		$t = intval($_GET['t']);
+		$tpl = get_post($t);
+		$content = $tpl->post_title;
+	}
+	return $content;
+} 
+
+add_filter('default_title','rsvp_default_title_from_template');
+add_filter('default_content','rsvp_default_content_from_template');
+
+function rsvpmaker_add_event_row ($post_id, $date, $end, $type, $timezone = '', $post_title = '') {
+	global $wpdb, $post;
+	$event_table = $wpdb->prefix . 'rsvpmaker_event';
+	if(empty($timezone))
+		$timezone = wp_timezone_string();
+	date_default_timezone_set( $timezone );
+	$ts_start = strtotime($date);
+	if(strpos($end,'-'))
+		$enddate = $end;
+	else
+		$enddate = rsvpmaker_make_end_date ($date,$type,$end);
+	//printf('<p class="add_event_row">%s to %s</p>',$end,$enddate);
+	$ts_end = strtotime($enddate);
+	if(empty($post_title))
+		$post_title = get_the_title($post_id);
+	$nv = array('display_type'=>$type, 'date'=>$date, 'enddate'=>$enddate, 'ts_start'=>$ts_start, 'ts_end'=>$ts_end, 'timezone'=>$timezone, 'event'=>$post_id,'post_title'=>$post_title);	
+	$wpdb->insert($event_table,$nv);
+	return (object) array('event' => $post_id, 'display_type' => $type, 'date' => $date,'enddate' => $enddate, 'ts_start' => $ts_start, 'ts_end' => $ts_end, 'timezone' => $timezone,'justupdated' => true);
+}
+
+//legacy data update
+function rsvpmaker_update_event_row ($post_id) {
+	global $wpdb, $post, $rsvp_options;
+	$event_table = $wpdb->prefix . 'rsvpmaker_event';
+	$date = get_post_meta($post_id,'_rsvp_dates',true);
+	if(empty($date))
+		return;//don't mess with non dated events
+	delete_transient('rsvp_meta_cache');
+	$post = get_post($post_id);
+	$timezone = rsvpmaker_get_timezone_string($post_id);
+	$type = get_post_meta($post_id,'_firsttime',true);
+	$date = get_post_meta($post_id,'_rsvp_dates',true);
+	$enddate = get_post_meta($post_id,'_rsvp_end_date',true);
+	if(empty($enddate)) {
+	$end = get_post_meta($post_id,'_endfirsttime',true);
+	$enddate = rsvpmaker_end_date($date,$type,$end);
+	update_post_meta($post_id,'_rsvp_end_date',$enddate);
+	}
+	$ts_start = rsvpmaker_strtotime($date);
+	$ts_end = rsvpmaker_strtotime($enddate);
+	$event = $wpdb->get_row( "SELECT * FROM $event_table WHERE event=$post_id" );
+	$nv = array(
+		'post_title'=> $post->post_title,
+		'display_type'=>$type, 
+		'date'=>$date, 
+		'enddate'=>$enddate, 
+		'ts_start'=>$ts_start, 
+		'ts_end'=>$ts_end, 
+		'timezone'=>$timezone);
+	if($event)
+		$wpdb->update($event_table,$nv,array('event'=>$post_id));
+	else
+		$wpdb->insert($event_table,$nv);
+	return (object) array('event' => $post_id, 'post_title'=> $post->post_title,'display_type' => $type, 'date' => $date,'enddate' => $enddate, 'ts_start' => $ts_start, 'ts_end' => $ts_end, 'timezone' => $timezone,'justupdated' => true);
+}
+
+function rsvpmaker_update_start_time ($post_id, $date) {
+	global $wpdb, $post;
+	$event_table = $wpdb->prefix . 'rsvpmaker_event';
+	$event = get_rsvpmaker_event($post_id);
+	$post = get_post($post_id);
+	$diff = $event->ts_end - $event->ts_start;
+	if($diff <= 0)
+		$diff = HOUR_IN_SECONDS;
+	$ts_start = rsvpmaker_strtotime($date);
+	$ts_end = $ts_start + $diff;
+	$enddate = rsvpmaker_date('Y-m-d H:i:s',$ts_end);
+	$sql = $wpdb->prepare("update $event_table SET display_type=%s, date=%s, enddate=%s, ts_start=%d, ts_end=%d, timezone=%s WHERE event=%s",$type,$date,$enddate,$ts_start,$ts_end,$timezone, $post_id);
+	$wpdb->query($sql);
+}
+
+function rsvpmaker_update_event_field ($event_post_id, $field, $value) {
+	global $wpdb, $post, $rsvp_options;
+	$event_table = $wpdb->prefix . 'rsvpmaker_event';
+	if('date' == $field) {
+		$date = $value;
+		$ts_start = rsvpmaker_strtotime($date);
+		$sql = $wpdb->prepare("UPDATE $event_table SET date=%s, ts_start=%d WHERE event=%d ",$date,$ts_start,$event_post_id);
+	}
+	elseif('enddate' == $field) {
+		$date = $wpdb->get_var("SELECT date from $event_table WHERE event=$event_post_id");
+		$enddate = $value;
+		$ts_start = rsvpmaker_strtotime($date);
+		$ts_end = rsvpmaker_strtotime($enddate);
+		$sql = $wpdb->prepare("UPDATE $event_table SET enddate=%s, ts_end=%d WHERE event=%d ",$enddate,$ts_end,$event_post_id);
+	}
+	else {
+		$sql = $wpdb->prepare("UPDATE $event_table SET $field=%s WHERE event=%d ",$value,$event_post_id);
+	}
+	$wpdb->query($sql);
+}
+
 function get_rsvpmaker_event( $post_id ) {
 	if ( empty( $post_id ) ) {
 		return;
-	}
-	if ( wp_next_scheduled( 'rsvpmaker_update_event_row', array($post_id) ) ) {
-		//if just updated post meta, cron pending, do it 
-		return rsvpmaker_update_event_row($post_id);
 	}
 
 	global $wpdb, $rsvpdates;
 	$wpdb->show_errors();
 	$sql = 'SELECT * FROM ' . $wpdb->prefix . 'rsvpmaker_event WHERE event=' . intval( $post_id );
 	$row = $wpdb->get_row( $sql );
-	if(empty($row))
-		return rsvpmaker_update_event_row($post_id);
-	if(($row->ts_start > $row->ts_end) || ('0000-00-00 00:00:00' == $row->enddate) ) 
-		return rsvpmaker_update_event_row($post_id);
+	if(!$row)
+		return;
+	$row->ts_start = intval($row->ts_start);
+	$row->ts_end = intval($row->ts_end);
+	//sanity check
+	if($row->ts_start > $row->ts_end) {
+		$row->ts_end = intval($row->ts_start) + HOUR_IN_SECONDS;
+		if(empty($row->timezone))
+			$row->timezone = wp_timezone_string();
+		$row->enddate = rsvpmaker_date('Y-m-d H:i:s',$row->ts_end,$row->timezone );
+		$sql = $wpdb->prepare('UPDATE '.$wpdb->prefix . "rsvpmaker_event SET ts_end=%d, enddate=%s, timezone=%s WHERE event=" . intval( $post_id ),$row->ts_end,$row->enddate,$row->timezone);
+		$wpdb->query($sql);
+	}
 	if(is_single())
 	{
 		if(empty($row->ts_start) && !empty($row->date))
@@ -159,9 +368,9 @@ function rsvpmaker_get_timezone_string( $post_id = 0 ) {
 	}
 	$timezone = wp_timezone_string();
 	if ( $post_id ) {
-		$post_tz = get_post_meta( $post_id, '_rsvp_timezone_string', true );
-		if ( ! empty( $post_tz ) && ($post_tz != $timezone) ) {
-			$timezone = $post_tz;
+		$event = get_rsvpmaker_event($post_id);
+		if ( ! empty( $event ) ) {
+			$timezone = $event->timezone;
 		}
 	}
 	if(strpos($timezone,'/') || strpos($timezone,'TC'))
@@ -176,8 +385,6 @@ function rsvpmaker_add_timestamps() {
 	$last_tz = '';
 	$sql     = 'SELECT * FROM ' . $wpdb->prefix . 'rsvpmaker_event WHERE ts_start=0 LIMIT 0,100';
 	$list    = $wpdb->get_results( $sql );
-	// rsvpmaker_debug_log($sql);
-	// rsvpmaker_debug_log($list);
 	if ( $list ) {
 		foreach ( $list as $event ) {
 			$timezone = rsvpmaker_get_timezone_string( $event->event );
@@ -370,22 +577,24 @@ function rsvpmaker_time_format( $post_id, $end_time = false ) {
 	return $time;
 }
 
-function rsvpmaker_timestamp_to_time( $t, $add_tz = false ) {
+function rsvpmaker_timestamp_to_time( $t, $add_tz = false, $tz_string = '' ) {
 	global $rsvp_options, $wpdb, $post;
 	if ( ! strpos( $rsvp_options['time_format'], 'T' ) && ( $add_tz || get_post_meta( $post->ID, '_add_timezone', true ) ) ) {
 		$rsvp_options['time_format'] .= ' T';
 	}
-	return rsvpmaker_date( $rsvp_options['time_format'], $t );
+	return rsvpmaker_date( $rsvp_options['time_format'], $t, $tz_string );
 }
 
-function rsvpmaker_date( $date_format = '', $t = null ) {
+function rsvpmaker_date( $date_format = '', $t = 0, $tzstring = '') {
 	global $post;
+	$t = intval($t);
 	if ( strpos( $date_format, '%' ) !== false ) {
 		$date_format = strftime_format_to_date_format( $date_format );
 	}
 
 	$post_id  = ( empty( $post->ID ) ) ? 0 : $post->ID;
-	$tzstring = rsvpmaker_get_timezone_string( $post_id );
+	if(empty($tzstring))
+		$tzstring = rsvpmaker_get_timezone_string( $post_id );
 	$tz       = new DateTimeZone( $tzstring );
 
 	if ( empty( $date_format ) ) {
@@ -545,112 +754,13 @@ function rsvpmaker_duration_select_2021( $duration_type ) {
 	echo '</p>';
 }
 
-
+//override legacy function
 function get_rsvp_dates( $post_id, $obj = false ) {
-	global $wpdb, $rsvpdates;
-
-	if ( empty( $rsvpdates ) ) {
-
-		cache_rsvp_dates( 50 );
-	}
-
-	if ( ! empty( $rsvpdates[ $post_id ] ) && ( count( $rsvpdates[ $post_id ] ) == 1 ) ) {
-		foreach ( $rsvpdates[ $post_id ] as $index => $datetime ) {
-
-			$drow['datetime'] = $datetime;
-
-			$slug = ( $index == 0 ) ? 'firsttime' : $datetime;
-
-			$drow['duration'] = get_post_meta( $post_id, '_' . $slug, true );
-
-			$drow['end_time'] = get_post_meta( $post_id, '_end' . $slug, true );
-
-			if ( $obj ) {
-
-				$drow = (object) $drow;
-			}
-
-			$dates[] = $drow;
-			if ( strpos( $drow['duration'], '|' ) ) {
-				$parts   = explode( '|', $drow['duration'] );
-				$limit   = (int) $parts[1];
-				$endtime = get_post_meta( $post_id, '_endfirsttime', true );
-				$endtime = empty( $endtime ) ? '00:00:00' : $endtime . ':00';
-				for ( $i = 1; $i < $limit; $i++ ) {
-					$drow['datetime'] = date( 'Y-m-d ' . $endtime, rsvpmaker_strtotime( $drow['datetime'] . ' +1 day' ) );
-					$dates[]          = $drow;
-				}
-				update_post_meta( $post_id, '_rsvp_end_date', $drow['datetime'] );
-			}
-		}
-
-		return $dates;
-
-	}
-
-	if ( empty( $post_id ) ) {
-
-		return array();
-	}
-
-	$wpdb->show_errors();
-
-	$sql = 'SELECT * FROM ' . $wpdb->postmeta . ' WHERE post_id=' . intval( $post_id ) . " AND meta_key='_rsvp_dates' ORDER BY meta_value";
-
-	$results = $wpdb->get_results( $sql );
-	if ( empty( $results ) ) {
-		return array();
-	}
-	$row   = $results[0];
-	$index = 0;
-	$count = sizeof( $results );
-	if ( $count > 1 ) { // upgrade data model
-		$datetime = $row->meta_value;
-		delete_post_meta( $post_id, '_rsvp_dates' );
-		update_post_meta( $post_id, '_rsvp_dates', $datetime );
-		update_post_meta( $post_id, '_firsttime', 'multi|' . $count );
-	}
-	$dates = array();
-
-	$drow = array();
-
-	$datetime = $row->meta_value;
-
-	$drow['meta_id'] = $row->meta_id;
-
-	$drow['datetime'] = $datetime;
-
-	$rsvpdates[ $post_id ][] = $datetime;
-
-	$slug = ( $index == 0 ) ? 'firsttime' : $datetime;
-
-	$drow['duration'] = get_post_meta( $post_id, '_' . $slug, true );
-
-	$drow['end_time'] = get_post_meta( $post_id, '_end' . $slug, true );
-
-	if ( $obj ) {
-
-		$drow = (object) $drow;
-	}
-
-	$dates[] = $drow;
-
-	if ( strpos( $drow['duration'], '|' ) ) {
-		$parts = explode( '|', $drow['duration'] );
-		$limit = (int) $parts[1];
-		for ( $i = 1; $i < $limit; $i++ ) {
-			$drow['datetime'] = date( 'Y-m-d H:i:s', strtotime( $drow['datetime'] . ' +1 day' ) );
-			$dates[]          = $drow;
-		}
-	}
-
-	set_transient( 'rsvpmakerdates', $rsvpdates, HOUR_IN_SECONDS );
-
-	return $dates;
-
+	$event = get_rsvpmaker_event($post_id);
+	if(!$event)
+		return [];
+	return array(array('datetime'=>$event->date,'end_time'=>$event->enddate,'dur'=>$event->display_type,'duration'=>$event->display_type));
 }
-
-
 
 function get_rsvp_event( $where = '', $output = OBJECT ) {
 	global $wpdb;
@@ -676,7 +786,6 @@ function get_rsvp_event( $where = '', $output = OBJECT ) {
 	$sql .= ' ORDER BY a1.meta_value ';
 
 	return $wpdb->get_row( $sql );
-
 }
 
 
@@ -751,18 +860,8 @@ function get_events_by_template( $template_id, $order = 'ASC', $output = OBJECT 
 
 	global $wpdb;
 
-	$sql = "SELECT DISTINCT $wpdb->posts.ID as postID, $wpdb->posts.*, a1.meta_value as datetime, date_format(a1.meta_value,'%M %e, %Y') as date, a2.meta_value as template
-
-	 FROM " . $wpdb->posts . '
-
-	 JOIN ' . $wpdb->postmeta . ' a1 ON ' . $wpdb->posts . ".ID =a1.post_id AND a1.meta_key='_rsvp_dates'
-
-	 JOIN " . $wpdb->postmeta . ' a2 ON ' . $wpdb->posts . ".ID =a2.post_id AND a2.meta_key='_meet_recur' AND a2.meta_value=" . $template_id . " 
-
-	 WHERE a1.meta_value > '" . get_sql_curdate() . "' AND (post_status='publish' OR post_status='draft')
-
-	 ORDER BY a1.meta_value " . $order;
-
+	$event_table = get_rsvpmaker_event_table();
+	$sql = "SELECT $wpdb->posts.ID, $wpdb->posts.post_title, $wpdb->posts.post_status, $wpdb->posts.post_author, $wpdb->posts.post_modified, $wpdb->posts.ID as postID, $event_table.*, $event_table.date as datetime FROM $wpdb->posts JOIN $wpdb->postmeta ON $wpdb->posts.ID=$wpdb->postmeta.post_id JOIN $event_table ON $event_table.event = $wpdb->posts.ID WHERE date > '" . get_sql_curdate() . "' AND post_status='publish' AND meta_key='_meet_recur' AND meta_value=$template_id ORDER BY date " . $order.", post_modified DESC";
 	$wpdb->show_errors();
 
 	return $wpdb->get_results( $sql, $output );
@@ -817,7 +916,7 @@ function rsvpmaker_get_templates( $criteria = '', $include_drafts = false ) {
 	global $wpdb;
 	$templates = array();
 	$status_sql = ($include_drafts) ? "(post_status='publish' OR post_status='draft')" : "post_status='publish'";
-	$sql       = "SELECT $wpdb->posts.*, meta_value as sked FROM $wpdb->posts JOIN $wpdb->postmeta ON $wpdb->postmeta.post_id = $wpdb->posts.ID WHERE post_type='rsvpmaker_template' AND BINARY `meta_key` REGEXP '_sked_[A-Z].+' and meta_value AND $status_sql $criteria GROUP BY $wpdb->posts.ID ORDER BY post_title";
+	$sql       = "SELECT $wpdb->posts.*, meta_value as sked FROM $wpdb->posts JOIN $wpdb->postmeta ON $wpdb->postmeta.post_id = $wpdb->posts.ID WHERE post_type='rsvpmaker_template' AND `meta_key` REGEXP '_sked_[A-Z].+' and meta_value AND $status_sql $criteria GROUP BY $wpdb->posts.ID ORDER BY post_title";
 	$results   = $wpdb->get_results( $sql );
 	foreach ( $results as $template ) {
 		$templates[ $template->ID ] = $template;
@@ -1086,13 +1185,6 @@ function rsvpmaker_consistency_check( $post_id = 0 ) {
 	}
 
 	$event_table = get_rsvpmaker_event_table();
-	$sql = "SELECT post_id from $wpdb->postmeta LEFT JOIN $event_table ON $wpdb->postmeta.post_id=$event_table.event WHERE meta_key='_rsvp_dates' AND event IS NULL";
-	$results = $wpdb->get_results($sql);
-	if($results) {
-		foreach($results as $row)
-			rsvpmaker_update_event_row($row->post_id);	
-	}
-
 	$sql = "SELECT * FROM $wpdb->posts JOIN $wpdb->postmeta ON $wpdb->posts.ID = $wpdb->postmeta.post_id WHERE post_type='rsvpmaker' AND meta_key='_sked_Monday' ";
 	$results = $wpdb->get_results($sql);
 	foreach($results as $p) {
@@ -1103,71 +1195,6 @@ function rsvpmaker_consistency_check( $post_id = 0 ) {
 		}		
 	}
 }
-
-add_action('rsvpmaker_update_event_row','rsvpmaker_update_event_row');
-function rsvpmaker_update_event_row ($post_id) {
-	global $wpdb, $post, $rsvp_options;
-	$event_table = $wpdb->prefix . 'rsvpmaker_event';
-	$date = get_post_meta($post_id,'_rsvp_dates',true);
-	if(empty($date))
-		return;//don't mess with non dated events
-	delete_transient('rsvp_meta_cache');
-	$post = get_post($post_id);
-	$timezone = rsvpmaker_get_timezone_string($post_id);
-	$type = get_post_meta($post_id,'_firsttime',true);
-	$date = get_post_meta($post_id,'_rsvp_dates',true);
-	$enddate = get_post_meta($post_id,'_rsvp_end_date',true);
-	rsvpmaker_debug_log($enddate,'enddate rsvpmaker_update_event_row');
-	if(empty($enddate)) {
-	$end = get_post_meta($post_id,'_endfirsttime',true);
-	$enddate = rsvpmaker_end_date($date,$type,$end);
-	update_post_meta($post_id,'_rsvp_end_date',$enddate);
-	}
-	$ts_start = rsvpmaker_strtotime($date);
-	$ts_end = rsvpmaker_strtotime($enddate);
-	$event = $wpdb->get_row( "SELECT * FROM $event_table WHERE event=$post_id" );
-	if($event)
-		$sql = $wpdb->prepare("UPDATE $event_table SET post_title=%s, display_type=%s, date=%s, enddate=%s, ts_start=%d, ts_end=%d, timezone=%s WHERE event=%d ",$post->post_title,$type,$date,$enddate,$ts_start,$ts_end,$timezone,$post_id);
-	else
-		$sql = $wpdb->prepare("INSERT INTO $event_table SET post_title=%s, display_type=%s, date=%s, enddate=%s, ts_start=%d, ts_end=%d, timezone=%s, event=%d",$post->post_title,$type,$date,$enddate,$ts_start,$ts_end,$timezone, $post_id);
-	//rsvpmaker_debug_log($sql,'update event row');
-	$wpdb->query($sql);
-	return (object) array('event' => $post_id, 'post_title'=> $post->post_title,'display_type' => $type, 'date' => $date,'enddate' => $enddate, 'ts_start' => $ts_start, 'ts_end' => $ts_end, 'timezone' => $timezone,'justupdated' => true);
-}
-
-function rsvpmaker_add_event_row ($post_id, $date, $end, $type, $timezone = '', $post_title = '') {
-	global $wpdb, $post;
-	$event_table = $wpdb->prefix . 'rsvpmaker_event';
-	if(empty($timezone))
-		$timezone = wp_timezone_string();
-	date_default_timezone_set( $timezone );
-	$ts_start = strtotime($date);
-	$enddate = rsvpmaker_make_end_date ($date,$type,$end);
-	$ts_end = strtotime($enddate);
-	$sql = $wpdb->prepare("INSERT INTO $event_table SET display_type=%s, date=%s, enddate=%s, ts_start=%d, ts_end=%d, timezone=%s, event=%s",$type,$date,$enddate,$ts_start,$ts_end,$timezone, $post_id);
-	if(!empty($post_title))
-		$sql .= ", post_title='".addslashes($post_title)."'";
-	//rsvpmaker_debug_log($sql,'add event row');
-	$wpdb->query($sql);
-	return (object) array('event' => $post_id, 'display_type' => $type, 'date' => $date,'enddate' => $enddate, 'ts_start' => $ts_start, 'ts_end' => $ts_end, 'timezone' => $timezone,'justupdated' => true);
-}
-
-function sync_rsvpmaker_event_dates( $meta_id, $object_id, $meta_key, $meta_value ) {
-	global $wpdb, $post;
-	$event_table = $wpdb->prefix . 'rsvpmaker_event';
-	$keys        = array( '_rsvp_end_date','_endfirsttime', '_firsttime', '_rsvp_dates', '_rsvp_timezone_string' );
-
-	if ( in_array( $meta_key, $keys ))
-		delete_transient('rsvp_meta_cache');
-	else 
-		return;	
-	$now = time();
-	$next = wp_next_scheduled( 'rsvpmaker_update_event_row' );
-	if ( !$next || (($next - $now) > 30) ) {
-		wp_schedule_single_event( $now + 30, 'rsvpmaker_update_event_row', array($object_id) ); 
-	}
-}
-add_action( 'updated_postmeta', 'sync_rsvpmaker_event_dates', 10, 4 );
 
 function fix_enddatetime( $enddatetime, $date, $post_id ) {
 	global $wpdb;
@@ -1181,10 +1208,27 @@ function fix_enddatetime( $enddatetime, $date, $post_id ) {
 
 function rsvpmaker_excerpt_filter($excerpt) {
 	global $post;
-	if(('rsvpmaker' == $post->post_type) || ('rsvpmaker_template' == $post->post_type)) {
+	if(isset($post->post_type) && (('rsvpmaker' == $post->post_type) || ('rsvpmaker_template' == $post->post_type))) {
 		$block = rsvp_date_block($post->ID);
 		$excerpt = !empty($block['dateblock']) ? $block['dateblock'] : '';// htmlentities(var_export($block,true)); //get_rsvp_date($post->ID);
-		$excerpt .= ' '.substr(strip_tags($post->post_content),0,200) . ' ....';	
+		$excerpt .= ' '.rsvpmaker_excerpt_body($post);	
+	}
+	return $excerpt;
+}
+
+function rsvpmaker_excerpt_body($post, $max = 55) {
+	$excerpt = '';
+if($post->post_excerpt) 
+		$excerpt .= '<p>'.esc_html($post->post_excerpt).'</p>';
+	else {
+		preg_match_all('/<(p|h1|h2|h3)[^>]*>(.+)<\/(p|h1|h2|h3)>/',$post->post_content,$matches);
+		$content = implode(' ',$matches[2]);
+		if(str_word_count($content) > $max) {
+			$words = explode(' ',$content);
+			array_splice($words,$max);
+			$content = implode(' ',$words).' ...';
+		}
+		$excerpt .= '<p>'.$content.'</p>';
 	}
 	return $excerpt;
 }
@@ -1193,19 +1237,7 @@ function rsvpmaker_excerpt( $post ) {
 	global $rsvp_options, $post;
 	$rsvp_on = get_post_meta( $post->ID, '_rsvp_on', true );
 	$excerpt = rsvpdateblock();
-	if ( strpos( $post->post_content, '<!--more-->' ) ) {
-		$morelink = true;
-		$p        = explode( '<!--more-->', $post->post_content );
-		$excerpt  = do_blocks( $p[0] );
-	} else {
-		$content   = rsvpmaker_email_html( $post->post_content );
-		$blocks    = explode( '<p', $content );
-		$fullsize  = sizeof( $blocks );
-		$blocks    = array_slice( $blocks, 0, 3 );
-		$excerpt  .= implode( '<p', $blocks );
-		$shortened = sizeof( $blocks );
-		$morelink  = ( $fullsize > $shortened );
-	}
+	$excerpt .= rsvpmaker_excerpt_body($post);
 	$permalink = get_permalink( $post->ID );
 	$rsvplink  = add_query_arg( 'e', '*|EMAIL|*', $permalink ) . '#rsvpnow';
 	if ( $morelink ) {
@@ -1346,33 +1378,30 @@ function count_recent_posts( $blog_weeks_ago = 1 ) {
 
 }
 
-
-
 function get_past_events( $where = '', $limit = '', $output = OBJECT ) {
 
 	global $wpdb;
+	$table = $wpdb->prefix.'rsvpmaker_event';
 
 	$wpdb->show_errors();
 
-	$sql = "SELECT DISTINCT $wpdb->posts.ID as postID, $wpdb->posts.*, a1.meta_value as datetime,date_format(a1.meta_value,'%M %e, %Y') as date
+	$sql = "SELECT DISTINCT *, date as datetime
 
 	 FROM " . $wpdb->posts . '
 
-	 JOIN ' . $wpdb->postmeta . ' a1 ON ' . $wpdb->posts . ".ID =a1.post_id AND a1.meta_key='_rsvp_dates'
+	 JOIN ' . $table . ' ON ' . $wpdb->posts . ".ID = event 
 
-	 WHERE a1.meta_value < '" . get_sql_now() . "' AND (post_status='publish' OR post_status='draft') ";
+	 WHERE date < '" . get_sql_now() . "' AND post_status='publish' ";
 
 	if ( ! empty( $where ) ) {
 
 		$where = trim( $where );
 
-		$where = str_replace( 'datetime', 'a1.meta_value', $where );
-
 		$sql .= ' AND ' . $where . ' ';
 
 	}
 
-	$sql .= ' ORDER BY a1.meta_value DESC';
+	$sql .= ' ORDER BY date DESC';
 
 	if ( ! empty( $limit ) ) {
 
@@ -1382,8 +1411,6 @@ function get_past_events( $where = '', $limit = '', $output = OBJECT ) {
 	return $wpdb->get_results( $sql );
 
 }
-
-
 
 function get_events_dropdown() {
 
@@ -1396,7 +1423,6 @@ function get_events_dropdown() {
 		foreach ( $future as $event ) {
 
 			if ( get_post_meta( $event->ID, '_rsvp_on', true ) ) {
-
 				$options .= sprintf( '<option value="%s">%s - %s</option>' . "\n", esc_attr( $event->ID ), esc_html( $event->post_title ), rsvpmaker_date( 'F j, Y', rsvpmaker_strtotime( $event->datetime ) ) );
 			}
 		}
@@ -1407,14 +1433,11 @@ function get_events_dropdown() {
 	$options .= '<optgroup label="' . __( 'Recent Events', 'rsvpmaker' ) . '">' . "\n";
 
 	$past = get_past_events( '', 50 );
-
 	if ( is_array( $past ) ) {
 
 		foreach ( $past as $event ) {
-
 			if ( get_post_meta( $event->ID, '_rsvp_on', true ) ) {
-
-				$options .= sprintf( '<option value="%s">%s - %s</option>' . "\n", $event->ID, esc_html( $event->post_title ), rsvpmaker_date( 'F j, Y', rsvpmaker_strtotime( $event->datetime ) ) );
+				$options .= sprintf( '<option value="%s">%s - %s</option>' . "\n", $event->ID, esc_html( $event->post_title ), rsvpmaker_date( 'F j, Y', intval($event->ts_start) ) );
 			}
 		}
 	}
@@ -1425,19 +1448,13 @@ function get_events_dropdown() {
 
 }
 
-
-
 function is_rsvpmaker_future( $event_id, $offset_hours = 0 ) {
 
 	global $wpdb;
+	$table = get_rsvpmaker_event_table();
+	$now = get_sql_now();
 
-	if ( $offset_hours ) {
-
-		$sql = 'SELECT meta_value FROM ' . $wpdb->postmeta . " WHERE meta_key='_rsvp_dates' AND meta_value + INTERVAL $offset_hours HOUR > '" . get_sql_now() . "' AND post_id=" . $event_id;
-
-	} else {
-		$sql = 'SELECT meta_value FROM ' . $wpdb->postmeta . " WHERE meta_key='_rsvp_dates' AND meta_value > '" . get_sql_now() . "' AND post_id=" . $event_id;
-	}
+	$sql = 'SELECT date FROM ' . $table . " WHERE (date > '" . $now . "' OR enddate > '" . $now . "') AND event=" . $event_id;
 
 	$date = $wpdb->get_var( $sql );
 
@@ -1515,20 +1532,12 @@ function cache_rsvp_dates( $limit = 50 ) {
 
 }
 
-
-
 function get_rsvpmaker_payment_gateway() {
-
 	global $post, $rsvp_options;
-
 	$active_options = get_rsvpmaker_payment_options();
-
 	if ( ! empty( $post->ID ) ) {
-
-		$choice = (isset($_POST['payment_option']) && isset($_POST['payment_option']['payment_gateway'])) ? sanitize_text_field($_POST['payment_option']['payment_gateway']) : get_post_meta( $post->ID, 'payment_gateway', true );
-
+		$choice = get_post_meta( $post->ID, '_payment_gateway', true );
 		if ( $choice ) {
-
 			return $choice; // if specified for the event post
 		}
 	}
@@ -1540,14 +1549,10 @@ function get_rsvpmaker_payment_gateway() {
 			return 'Stripe via WP Simple Pay';
 		}
 
-			return $rsvp_options['payment_gateway'];
-
+		return $rsvp_options['payment_gateway'];
 	}
-
 	// print_r($active_options);
-
 	return $active_options[0]; // if no default specified, grab the first one on the list (Cash or Custom if no others set up)
-
 }
 
 function get_rsvpmaker_payment_options() {
@@ -1624,6 +1629,10 @@ function get_rsvpmaker_stripe_keys_all() {
 			'notify'     => '',
 		);
 	}
+	if(!isset($keys['webhook']))
+		$keys['webhook'] = '';
+	if(!isset($keys['sandbox_webhook']))
+		$keys['sandbox_webhook'] = '';
 	return $keys;
 }
 
@@ -1822,11 +1831,6 @@ function rsvpmaker_data_check() {
 
 				$missingfields .= ' fixed non numeric form';
 
-			}
-
-			if ( ! empty( $missingfields ) ) {
-
-				rsvpmaker_debug_log( $missingfields, $missing . ' missing fields' );
 			}
 		}
 	}
@@ -2055,13 +2059,119 @@ function rsvpmaker_cleanup() {
 <h1>RSVPMaker Cleanup</h1>
 
 	<?php
+		$sites = get_sites();
+		foreach($sites as $site) {
+			$sql   = 'SELECT count(*) FROM ' . $wpdb->base_prefix.$site->blog_id . "_posts WHERE post_type='attachment' ";
+			$count = $wpdb->get_var($sql);
+			$sortable[$count] = $site->blog_id.':'.$site->domain;
+			printf('<h3>%d %s %d files</h3>',$site->blog_id,$site->domain,$count);
+		}
+		krsort($sortable);
+		foreach($sortable as $count => $item) {
+			if($count > 50)
+			printf('<p>%d %s</p>',$count,$item);
+		}
 
+if((isset($_POST['multisite_clean']) || isset($_POST['multisite_remove'])) && current_user_can('manage_network') && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')) ) {
+
+	if(isset($_POST['multisite_remove'])) {
+		$rows_removed = 0;
+		foreach($_POST['multisite_remove'] as $item) {
+			$parts = explode(':',$item);
+			$sql = "SELECT ID FROM ".$wpdb->base_prefix.$parts[0].'_posts WHERE ID='.$parts[1];
+			if($wpdb->get_var($sql)) {
+				$sql = "DELETE FROM ".$wpdb->base_prefix.$parts[0].'_posts WHERE ID='.$parts[1];
+				$r = $wpdb->query($sql);
+				$rows_removed++;	
+			}
+			$sql = "SELECT count(*) FROM ".$wpdb->base_prefix.$parts[0].'_postmeta WHERE post_id='.$parts[1];
+			$meta_count = $wpdb->get_var($sql);
+			if($meta_count) {
+				$rows_removed += $meta_count;
+				$sql = "DELETE FROM ".$wpdb->base_prefix.$parts[0].'_postmeta WHERE post_id='.$parts[1];
+				$r = $wpdb->query($sql);	
+			}
+		}
+		printf('<p>Rows removed: %d </p>',$rows_removed);
+	}
+	else {
+		$older = sanitize_text_field($_POST['older_than']);
+		$regex = '/^\d{4}-\d{2}-\d{2}$/';
+		if ( ! preg_match( $regex, $older ) ) {
+			die( 'invalid date' );
+		}
+			?>
+		<form method="post" action="<?php echo admin_url( 'tools.php?page=rsvpmaker_cleanup' ); ?>">
+		
+		<input type="hidden" name="confirm_network_delete" value="1" />
+		
+					<?php submit_button( 'Confirm Delete' ); ?>
+		<?php
+		rsvpmaker_nonce();
+		$sites = get_sites();
+		foreach($sites as $site) {
+			printf('<h3>%d %s</h3>',$site->blog_id,$site->domain);
+			/*
+			if ( isset( $_POST['confirm'] )  && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')) ) {
+				$wpdb->query( 'DELETE FROM ' . $wpdb->base_prefix . "rsvpmaker WHERE timestamp < '$older' " );
+				printf( '<p style="color: red;">Deleting RSVPs older than %s </p>', $older );
+			} else {
+			*/
+				$sql   = 'SELECT * FROM ' . $wpdb->base_prefix.$site->blog_id . "_rsvpmaker_event WHERE date < '$older' ";
+				echo $sql;
+				$results = $wpdb->get_results( $sql );
+				printf( '<p style="color: red;">%d RSVP events older than %s </p>', sizeof($results), esc_html( $older ) );
+				echo '<p>';
+				foreach($results as $event)
+					printf('<input type="hidden" name="multisite_remove[]" value="%d:%d" /> ',$site->blog_id,$event->event);
+				echo '</p>';
+					//}		
+		}
+	?>
+	</form>
+	<?php			
+	}
+}
 
 if ( isset( $_POST['rsvpmaker_database_check'] )  && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')) ) {
 	cpevent_activate();
 	echo '<div class="notice notice-success"><p>Checking that RSVPMaker database tables are properly initialized</p></div>';
 	rsvpmaker_event_dates_table_update(true);
 	echo '<div class="notice notice-success"><p>Checking that '.$wpdb->prefix.'resvpmaker_event table is complete</p></div>';
+}
+
+if ( isset( $_POST['rsvpmaker_template_duplicates'] )  && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')) ) {
+	echo '<div class="notice notice-success"><p>Checking for duplicates by template</p></div>';
+	$templates = rsvpmaker_get_templates(); 
+	if($templates)
+	{
+		foreach($templates as $template) {
+			printf('<p>Checking %s</p>',$template->post_title);
+			$sofar = get_events_by_template($template->ID);
+			if($sofar) {
+				$dupcheck = [];
+				foreach($sofar as $event) {
+					$dupcheck[$event->date][] = $event;
+				}
+				foreach($dupcheck as $date => $check) {
+					if(sizeof($check) > 1) {
+						$keep = array_pop($check);
+						foreach($check as $ch) {
+							$meta = get_post_meta($ch->ID);
+							foreach($meta as $key => $values) {
+								if(preg_match('/_[A-Z]/',$key) && !empty($values[0])) {
+									printf('<p><strong>%s %s</strong></p>',$key,$values[0]);
+									continue;
+								}
+							}
+							echo "<p>delete $ch->ID</p>";
+							wp_delete_post($ch->ID,true);
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
 	if ( isset( $_POST['reset_defaults'] )  && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')) ) {
@@ -2198,8 +2308,13 @@ RSVPs older than <input type="hidden" name="rsvps_older_than" value="<?php echo 
 <form method="post" action="<?php echo admin_url( 'tools.php?page=rsvpmaker_cleanup' ); ?>">
 <?php rsvpmaker_nonce();
 esc_html_e( 'Delete events older than', 'rsvpmaker' ); ?> <input type="date" name="older_than" value="<?php echo date( 'Y-m-d', $minus30 ); ?>" /> 
+<?php 
 
-		<?php submit_button( 'Delete' ); ?>
+if(is_multisite() && current_user_can('manage_network')) {
+	printf('<p><input type="checkbox" name="multisite_clean" value="1"> Apply to all sites in multisite network.</p>');
+}
+
+submit_button( 'Delete' ); ?>
 
 </form>
 
@@ -2235,6 +2350,15 @@ esc_html_e( 'Delete events older than', 'rsvpmaker' ); ?> <input type="date" nam
 
 </form>
 
+
+<h2>Check RSVPMaker Templates for Duplicates</h2>
+
+<form method="post" action="<?php echo admin_url( 'tools.php?page=rsvpmaker_cleanup' ); ?>">
+<?php rsvpmaker_nonce();
+?> <input type="hidden" name="rsvpmaker_template_duplicates" value="1" /> 
+		<?php submit_button( 'Check Now' ); ?>
+</form>
+
 <h2>Check RSVPMaker Database Tables</h2>
 
 <form method="post" action="<?php echo admin_url( 'tools.php?page=rsvpmaker_cleanup' ); ?>">
@@ -2242,13 +2366,14 @@ esc_html_e( 'Delete events older than', 'rsvpmaker' ); ?> <input type="date" nam
 ?> <input type="hidden" name="rsvpmaker_database_check" value="1" /> 
 		<?php submit_button( 'Check Now' ); ?>
 </form>
+
 <?php
 	$tables = $wpdb->get_results('SHOW TABLES');
 	foreach ($tables as $mytable)
 	{
 		foreach ($mytable as $t) 
 		{       
-			if(strpos($t,'rsvp') !== false)
+			if(strpos($t,$wpdb->prefix.'rsvp') !== false)
 			echo $t . "<br>";
 		}
 	}
@@ -2531,10 +2656,7 @@ function get_template_sked( $post_id ) {
 
 	$day_array = get_day_array();
 
-	$singles = array( 'hour', 'minutes', 'duration', 'end', 'stop' );
-
 	$newsked = $wpdb->get_results( "SELECT * FROM $wpdb->postmeta WHERE post_id=$post_id AND meta_key LIKE '_sked_%' " );
-
 	if ( $newsked ) {
 
 		$dayofweek = array();
@@ -2560,7 +2682,6 @@ function get_template_sked( $post_id ) {
 			$sked[ $key ] = $row->meta_value;
 
 		}
-
 		if ( empty( $week ) && empty( $dayofweek ) ) {
 			return false; // not a valid template
 		}
@@ -2599,15 +2720,34 @@ function get_template_sked( $post_id ) {
 			}
 		}
 
-		if ( empty( $sked['hour'] ) ) {
-
-			$sked['hour'] = $rsvp_options['defaulthour'];
+		if(empty($sked['start_time']))
+		{
+			if(empty($sked['hour'])) {
+				$sked['start_time'] = $rsvp_options['defaulthour'].':'.$rsvp_options['defaultmin'];
+				$t = strtotime('today '.$sked['start_time']);
+				$sked['start_time'] = date('H:i:s',$t);
+				$sked['end'] = date('H:i:s',$t + HOUR_IN_SECONDS);
+			}
+			else {
+				$sked['start_time'] = $sked['hour'].':'.$sked['minutes'];
+				$t = strtotime('today '.$sked['start_time']);
+				$sked['start_time'] = date('H:i:s',$t);
+			}
 		}
-
-		if ( empty( $sked['minutes'] ) ) {
-
-			$sked['minutes'] = $rsvp_options['defaultmin'];
+		//sanity check
+		$t = strtotime($sked['start_time']);
+		$end = (empty($sked['end'])) ? 0 : strtotime($sked['end']);
+		if($t > $end)
+		{
+		$end = $t + HOUR_IN_SECONDS;
+		$sked['end'] = date('H:i:s',$end);
+		update_post_meta($post_id,'_sked_end',$sked['end']);
 		}
+		//backward compatability
+		$parts = explode(':',$sked['start_time']);
+		$sked['hour'] = $parts[0];
+		$sked['minutes'] = $parts[1];
+	
 		return $sked;
 
 	}
@@ -2826,7 +2966,7 @@ function get_form_links( $post_id, $t, $parent_tag ) {
 
 		'title'  => 'RSVP Form',
 
-		'href'   => admin_url( 'edit.php?post_type=rsvpmaker&page=rsvpmaker_details&post_id=' . $post_id.'#rsvpform-section' ),
+		'href'   => admin_url( 'post.php?action=edit&tab=form&post=' . $post_id ),
 
 		'meta'   => array( 'class' => 'rsvpmenu' ),
 
@@ -2891,43 +3031,6 @@ function get_conf_links( $post_id, $t, $parent_tag ) {
 		'meta'   => array( 'class' => 'rsvpmenu' ),
 
 	);
-	if ( empty( $label ) || $label == ' (From Template)' ) {
-		$args[] = array(
-
-			'parent' => 'edit_confirm',
-
-			'id'     => 'default_form',
-
-			'title'  => 'RSVP confirmation -> Default',
-
-			'href'   => admin_url( "edit.php?title=Form&post_type=rsvpmaker&page=rsvpmaker_details&rsvpcz_default=rsvp_confirm&post_id=$post_id" ), // $formurl,
-
-			'meta'   => array( 'class' => 'rsvpmenu-custom' ),
-
-		);
-	}
-
-	if ( ! empty( $label ) ) {
-
-		// if inherited, provide option to customize
-
-		$confurl = rsvp_confirm_url( $post_id );
-
-		$args[] = array(
-
-			'parent' => 'edit_confirm', // $parent_tag,
-
-			'id'     => 'customize_confirmation',
-
-			'title'  => 'Confirmation -> Customize',
-
-			'href'   => admin_url( "edit.php?title=Confirmation&post_type=rsvpmaker&page=rsvpmaker_details&rsvpcz=_rsvp_confirm&post_id=$post_id&source=" . $confirm_id ),
-
-			'meta'   => array( 'class' => 'rsvpmenu-custom' ),
-
-		);
-
-	}
 
 	$sql = "SELECT * FROM $wpdb->postmeta WHERE post_id=$post_id AND meta_key LIKE '_rsvp_reminder_msg_%' ORDER BY meta_key";
 
@@ -2967,61 +3070,14 @@ function get_conf_links( $post_id, $t, $parent_tag ) {
 
 			);
 
-			if ( ! empty( $label ) ) {
-
-				$args[] = array(
-
-					'parent' => $identifier,
-
-					'id'     => $identifier . 'custom',
-
-					'title'  => $type . ' ' . $hours . ' hours -> Customize',
-
-					'href'   => admin_url( "edit.php?title=Reminder $hours&post_type=rsvpmaker&page=rsvpmaker_details&rsvpcz=$meta_key&post_id=$post_id&source=" . $reminder->ID ),
-
-					'meta'   => array( 'class' => 'rsvpmenu-custom' ),
-
-				);
-
-			}
 		}
 	}
-
-	$args[] = array(
-
-		'parent' => $parent_tag,
-
-		'id'     => 'payment_options',
-
-		'title'  => 'Payment Options',
-
-		'href'   => admin_url( 'edit.php?post_type=rsvpmaker&page=rsvpmaker_details&post_id=' . $post_id.'#eventpayment' ),
-
-		'meta'   => array( 'class' => 'edit-rsvpmaker-options' ),
-
-	);
 
 	$payconf = get_post_meta( $post_id, 'payment_confirmation_message', true );
 
 	$meta_key = 'payment_confirmation_message';
 
-	if ( empty( $payconf ) ) {
-
-		$args[] = array(
-
-			'parent' => $parent_tag,
-
-			'id'     => 'edit_payment_confirmation',
-
-			'title'  => 'Payment Confirmation',
-
-			'href'   => admin_url( "edit.php?title=Payment Confirmation&post_type=rsvpmaker&page=rsvpmaker_details&rsvpcz=$meta_key&post_id=$post_id" ),
-
-			'meta'   => array( 'class' => 'rsvpmenu' ),
-
-		);
-
-	} else {
+	if ( !empty( $payconf ) ) {
 
 		$payparent = rsvpmaker_parent( $payconf );
 
@@ -3040,30 +3096,9 @@ function get_conf_links( $post_id, $t, $parent_tag ) {
 			'meta'   => array( 'class' => 'rsvpmenu' ),
 
 		);
-
-		if ( ! empty( $label ) ) {
-
-			$args[] = array(
-
-				'parent' => 'edit_payment_confirmation',
-
-				'id'     => 'edit_payment_confirmation_custom',
-
-				'title'  => 'Payment Confirmation -> Customize',
-
-				'href'   => admin_url( "edit.php?title=Payment Confirmation&post_type=rsvpmaker&page=rsvpmaker_details&rsvpcz=$meta_key&post_id=$post_id&source=$payconf" ),
-
-				'meta'   => array( 'class' => 'rsvpmenu-custom' ),
-
-			);
-		}
 	}
-
-	return $args;
-
+	return empty($args) ? [] : $args;
 }
-
-
 
 function get_more_related( $post, $post_id, $t, $parent_tag ) {
 
@@ -3077,19 +3112,13 @@ function get_more_related( $post, $post_id, $t, $parent_tag ) {
 
 		'title'  => 'Confirmations + Reminders',
 
-		'href'   => admin_url( 'edit.php?post_type=rsvpmaker&page=rsvp_reminders&message_type=confirmation&post_id=' . $post_id ),
+		'href'   => admin_url( 'post.php?action=edit&tab=confirmation&post=' . $post_id ),
 
 		'meta'   => array( 'class' => 'confirmation_reminders' ),
 
 	);
 
-	$confs = get_conf_links( $post_id, $t, $parent_tag );
-
-	foreach ( $confs as $arg ) {
-		$args[] = $arg;
-	}
-
-		$forms = get_form_links( $post_id, $t, $parent_tag );
+	$forms = get_form_links( $post_id, $t, $parent_tag );
 
 	foreach ( $forms as $arg ) {
 
@@ -3138,7 +3167,7 @@ function get_more_related( $post, $post_id, $t, $parent_tag ) {
 
 				'title'  => 'Template Options',
 
-				'href'   => admin_url( 'edit.php?post_type=rsvpmaker&page=rsvpmaker_details&post_id=' . $t ),
+				'href'   => admin_url( 'post.php?action=edit&tab=basics&post=' . $t ),
 
 				'meta'   => array( 'class' => 'template-options' ),
 
@@ -3279,7 +3308,7 @@ function get_related_documents( $post_id = 0, $query = '' ) {
 
 				'title'  => 'RSVP / Event Options',
 
-				'href'   => admin_url( 'edit.php?post_type=rsvpmaker&page=rsvpmaker_details&post_id=' . $rsvp_parent ),
+				'href'   => admin_url( 'post.php?action=edit&tab=basics&post=' . $rsvp_parent ),
 
 				'meta'   => array( 'class' => 'edit-rsvpmaker-options' ),
 
@@ -3342,7 +3371,7 @@ function get_related_documents( $post_id = 0, $query = '' ) {
 
 			'title'  => 'RSVP / Event Options',
 
-			'href'   => admin_url( 'edit.php?post_type=rsvpmaker&page=rsvpmaker_details&post_id=' . $rsvp_parent ),
+			'href'   => admin_url( 'post.php?action=edit&tab=basics&post=' . $rsvp_parent ),
 
 			'meta'   => array( 'class' => 'rsvpmenu' ),
 
@@ -3426,7 +3455,7 @@ function get_related_documents( $post_id = 0, $query = '' ) {
 
 			'title'  => 'RSVP / Event Options',
 
-			'href'   => admin_url( 'edit.php?post_type=rsvpmaker&page=rsvpmaker_details&post_id=' . $post_id ),
+			'href'   => admin_url( 'post.php?action=edit&tab=basics&post=' . $post_id ),
 
 			'meta'   => array( 'class' => 'edit-rsvpmaker-options' ),
 
@@ -3442,7 +3471,7 @@ function get_related_documents( $post_id = 0, $query = '' ) {
 
 			'title' => 'RSVP / Event Options',
 
-			'href'  => admin_url( 'edit.php?post_type=rsvpmaker&page=rsvpmaker_details&post_id=' . $post_id ),
+			'href'  => admin_url( 'post.php?action=edit&tab=basics&post=' . $post_id ),
 
 			'meta'  => array( 'class' => 'edit-rsvpmaker-options' ),
 
@@ -3458,7 +3487,7 @@ function get_related_documents( $post_id = 0, $query = '' ) {
 
 			'title'  => 'RSVP / Event Options',
 
-			'href'   => admin_url( 'edit.php?post_type=rsvpmaker&page=rsvpmaker_details&post_id=' . $post_id ),
+			'href'   => admin_url( 'post.php?action=edit&tab=basics&post=' . $post_id ),
 
 			'meta'   => array( 'class' => 'edit-rsvpmaker-options' ),
 
@@ -3559,19 +3588,16 @@ preg_match_all('|<iframe.+src="https://www.youtube.com/embed/([^\?"]+)|is',$cont
 return rsvpmaker_youtube_email($content);// htmlentities(var_export($matches,true));
 }
 
-
 function rsvpmaker_youtube_email($content) {
-	$iframe = '|<iframe.+src="https://www.youtube.com/embed/([^\?"]+).+</iframe>|is';
-	if(preg_match_all($iframe,$content,$matches)) {
-		foreach($matches[1] as $youtube_id) {
-			$link = 'https://youtu.be/'.$youtube_id;
-			$img = 'https://img.youtube.com/vi/'.$youtube_id.'/mqdefault.jpg';
-			$html = '<a href="'.$link.'" style="display: block; margin-left: auto; margin-right: auto; width: 500px; height:283px; background-image: url('.$img.'); background-size: contain; background-repeat: no-repeat;"><img style=" style="opacity: 0.8; margin-top: 15px; margin-left: 15px;" src="'.plugins_url('rsvpmaker/images/youtube-button-100px.png').'" ></a>';
-			return str_replace($matches[0],$html,$content);
-		}
-	}
-	else
-		$content = preg_replace( '/(?<!")(https:\/\/www.youtube.com\/watch\?v=|https:\/\/youtu.be\/)([a-zA-Z0-9_\-]+)/', '<a href="$0" style="display: block; margin-left: auto; margin-right: auto; width: 500px; height:283px; background-image: url(https://img.youtube.com/vi/$2/mqdefault.jpg); background-size: contain; background-repeat: no-repeat;"><img style="opacity: 0.8; margin-top: 15px; margin-left: 15px;" alt="watch on YouTube" src="'.plugins_url('rsvpmaker/images/youtube-button-100px.png').'" ></a>', $content );
+	//return $content;
+	$iframe = '|<iframe.+src="https://www.youtube.com/embed/([^\?"]+).+</iframe>|';
+	$content = preg_replace_callback($iframe,function ($match) {
+		return empty($match[1]) ? '' : "\n\n".YouTubeEmailFormat('https://www.youtube.com/watch?v='.$match[1])."\n\n";
+	},$content);
+	$pattern = '/(?<!")(https:\/\/www.youtube.com\/watch\?v=|https:\/\/www.youtube.com\/embed\/|https:\/\/youtu.be\/)([^\s<]+)/';
+		$content = preg_replace_callback($pattern,function ($match) {
+			return empty($match[2]) ? '' : "\n\n".YouTubeEmailFormat('https://www.youtube.com/watch?v='.$match[2])."\n\n";
+		},$content);
 	return $content;
 }
 
@@ -3790,8 +3816,9 @@ function rsvpmail_add_problem($email,$code) {
 	global $wpdb;
 	$table = $wpdb->prefix . "rsvpmailer_blocked";
 	$email = trim(strtolower($email));
-	if(! $wpdb->get_var("SELECT code from $table where email='".$email."'") )
-		$wpdb->query("INSERT INTO $table SET email='".$email."',code='".$code."' ");
+	$sql = $wpdb->prepare("SELECT code from $table where email=%s",$email);
+	if(! $wpdb->get_var($sql) )
+		$wpdb->insert($table,array('email'=>$email,'code'=>$code));
 	do_action('rsvpmail_add_problme',$email,$code);
 }
 
@@ -3799,7 +3826,7 @@ function rsvpmail_remove_problem($email) {
 	global $wpdb;
 	$table = $wpdb->prefix . "rsvpmailer_blocked";
 	$email = trim(strtolower($email));
-	$wpdb->query("DELETE from $table where email='".$email."' ");
+	$wpdb->query("DELETE from $table where email LIKE '".$email."' ");
 	do_action('rsvpmail_remove_problme',$email);
 }
 
@@ -3822,33 +3849,13 @@ function rsvpmail_is_problem($email) {
 	global $wpdb;
 	$table = $wpdb->prefix . "rsvpmailer_blocked";
 	$email = trim(strtolower($email));
-	$sql = "SELECT code from $table where email='".$email."' AND (code='unsubscribed' OR code LIKE 'blocke%')";
+	$sql = $wpdb->prepare("SELECT code from $table where email=%s AND (code='unsubscribed' OR code LIKE 'blocke%')",$email);
 	$code = $wpdb->get_var($sql);
 	if(empty($code))
 		$code = apply_filters('rsvpmail_is_problem',$code,$email);
 	if($code) {
-		rsvpmaker_debug_log($email.': '.$code.': '.$sql,'rsvpmail_is_problem');
 		return $email.': '.$code;
 	}
-}
-
-function get_rsvp_meta_cache() {
-	global $wpdb, $rsvp_meta_cache;
-	if(empty($rsvp_meta_cache))
-		$rsvp_meta_cache = get_transient('rsvp_meta_cache');
-	$size = (!empty($rsvp_meta_cache) && is_array($rsvp_meta_cache)) ? sizeof($rsvp_meta_cache) : 0;
-	if( ($size == 0) || ($size > 50) ) {
-		$rsvp_meta_cache = array();
-		$event_table = get_rsvpmaker_event_table();
-		$sql = "SELECT * from $event_table WHERE date > NOW() LIMIT 0,10";
-		$results = $wpdb->get_results($sql);
-		foreach($results as $event) {
-			$rsvp_meta_cache[$event->event] = rsvpmaker_atts($event->event,$event);
-		}
-		rsvpmaker_debug_log($size,'rebuild rsvp cache at '.$size);
-		set_transient('rsvp_meta_cache',$rsvp_meta_cache, DAY_IN_SECONDS);
-	}
-	return $rsvp_meta_cache;
 }
 
 function rsvpmaker_atts($post_id, $event = NULL) {
@@ -3866,12 +3873,6 @@ function rsvpmaker_atts($post_id, $event = NULL) {
 		$atts[$row->meta_key] = $row->meta_value;
 	}
 	return $atts;
-}
-
-//for integration with WP PayPal plugin
-add_action('wp_paypal_ipn_processed','rsvpmaker_wp_paypal_ipn_processed');
-function rsvpmaker_wp_paypal_ipn_processed($response) {
-	rsvpmaker_debug_log($response,'paypal ipn');
 }
 
 function rsvpmaker_make_end_date ($date,$type='',$end='') {
@@ -3896,7 +3897,6 @@ function wp_nav_menu_rsvpmaker( $menu_html, $menu_args ) {
 global $rsvp_options;
 	if ( strpos( $menu_html, '#rsvp-' )) {
 		preg_match_all('/<li.+#rsvp-([^"]+).+<\/li>/',$menu_html,$match);
-		//rsvpmaker_debug_log($match[1],'wp_nav_menu_rsvpmaker');
 		foreach($match[1] as $index => $type) {
 			global $rsvp_options;
 			if('all' != $type)
@@ -3916,8 +3916,7 @@ global $rsvp_options;
 		
 					$dateline = rsvpmaker_date( $date_format, $t ); // rsvpmaker_long_date($event->ID, isset($atts['time']), false);
 		
-					$listings .= sprintf( '<li><a href="%s">%s - %s</a></li>' . "\n", esc_url_raw( get_permalink( $event->ID ) ), esc_html( $event->post_title ), $dateline );
-			
+					$listings .= sprintf( '<li><a href="%s">%s - %s</a></li>' . "\n", esc_url_raw( get_permalink( $event->ID ) ), esc_html( strip_tags($event->post_title) ), $dateline );
 				}
 			$menu_html = str_replace($match[0][$index],$listings,$menu_html);
 			}	
@@ -4162,7 +4161,7 @@ function rsvpmaker_guestparty($rsvp_id, $master = false) {
 		$guestsql = 'SELECT * FROM ' . $wpdb->prefix . 'rsvpmaker WHERE id=' . $rsvp_id . ' ORDER BY id';
 		$row = $wpdb->get_row($guestsql, ARRAY_A);
 		if(!$row) {
-			rsvpmaker_debug_log($guestsql,'rsvpmaker_guestparty master row not found');
+			//rsvpmaker_guestparty master row not found
 			return;
 		}
 		$row = rsvp_row_to_profile( $row );
@@ -4189,7 +4188,6 @@ function rsvpmaker_guestparty($rsvp_id, $master = false) {
 			}
 			$guestparty .= '</p>';
 		}
-		rsvpmaker_debug_log($guestparty,'guestparty');
 		return $guestparty;
 	}
 	return false;
@@ -4472,12 +4470,13 @@ function rsvpBlockDataOutput($block, $post_id) {
     if(empty($block))
         return;
     $attrs = ($block->attrs) ? json_encode($block->attrs) : '';
-	if($block->innerHTML || sizeof($block->innerContent)) {
+	if(!empty($block->innerHTML) || (!empty($block->innerBlocks) && sizeof($block->innerBlocks)) ) {
         $output = sprintf('<!-- wp:%s %s -->',$block->blockName,$attrs)."\n";
-        $output .= $block->innerHTML."\n";
-        if(is_array($block->innerBlocks) && sizeof($block->innerBlocks)) {
+        if(!empty($block->innerHTML))
+			$output .= $block->innerHTML."\n";
+        if(!empty($block->innerBlocks) && is_array($block->innerBlocks) && sizeof($block->innerBlocks)) {
             foreach($block->innerBlocks as $innerblock) {
-                $output .= jsonBlockDataOutput($innerblock,$post_id);
+                $output .= rsvpBlockDataOutput($innerblock,$post_id);
             }
         }
         $output .= sprintf('<!-- /wp:%s -->',$block->blockName)."\n\n";    
@@ -4486,3 +4485,59 @@ function rsvpBlockDataOutput($block, $post_id) {
         $output = sprintf('<!-- wp:%s %s /-->',$block->blockName,$attrs)."\n\n";
     return $output;
 }
+
+add_filter('the_content','rsvpmaker_show_meta',999,2);
+
+function rsvpmaker_show_meta($content) {
+	global $post;
+	if(isset($_GET['showmeta']) && current_user_can('manage_options'))
+		$content .= '<hr>metadata<hr><pre>'.var_export(get_post_meta($post->ID),true).'</pre>';
+	return $content;
+}
+
+function rsvpmaker_check_sametime($datetime,$post_id=0) {
+	global $wpdb, $rsvp_options;
+	$parts = explode(' ',$datetime);
+	$dups = array('sametime' => [], 'sameday' => []);
+	$event_table = get_rsvpmaker_event_table();
+	$sql = $wpdb->prepare("select * from $event_table JOIN $wpdb->posts ON $wpdb->posts.ID = $event_table.event WHERE date=%s AND event != %d AND post_status='publish' ",$datetime,$post_id);
+	$results = $wpdb->get_results($sql);
+	if($results) {
+		foreach($results as $row) {
+			$row->prettydate = rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$row->ts_start);
+			$row->permalink = get_permalink($row->event);
+			$row->edit = admin_url('post.php?action=edit&post='.$row->event);
+			$dups['sametime'][] = $row;
+		}
+	}
+	$sql = $wpdb->prepare("select * from $event_table JOIN $wpdb->posts ON $wpdb->posts.ID = $event_table.event WHERE post_status='publish' AND date!=%s AND event != %d AND date LIKE '".$parts[0]."%' ",$datetime,$post_id);
+	$results = $wpdb->get_results($sql);
+	if($results) {
+		foreach($results as $row) {
+			$row->prettydate = rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$row->ts_start);
+			$row->permalink = get_permalink($row->event);
+			$row->edit = admin_url('post.php?action=edit&post='.$row->event);
+			$dups['sameday'][] = $row;
+		}
+	}
+	return $dups;
+}
+
+function rsvpmaker_testlog($key,$data) {
+	if(function_exists('rsvpmaker_testing'))
+		set_transient($key,$data,DAY_IN_SECONDS);
+}
+
+function rsvp_x_day_month($timestamp) {
+	global $rsvp_options;
+	$day = rsvpmaker_date('d', $timestamp);
+	$ofmonth = 1 + floor(($day - 1) / 7); // nth day of month
+	$suffix = 'th';
+	if(1 == $ofmonth)
+		$suffix = 'st';
+	elseif(2 == $ofmonth)
+		$suffix = 'nd';
+	return $ofmonth.$suffix .' '.rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$timestamp);
+}
+
+

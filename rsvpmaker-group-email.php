@@ -98,9 +98,6 @@ function rsvpmaker_relay_init( $show = false ) {
 	if ( $show ) {
 		return $html;
 	}
-	if ( ! empty( $qresult ) || strpos( $result, 'Mail:' ) ) {
-		rsvpmaker_debug_log( $qresult . $result, 'rsvpmaker_relay_result' );
-	}
 }
 
 function rsvpmaker_relay_queue() {
@@ -141,9 +138,10 @@ function rsvpmaker_relay_queue() {
 			$mail['html'] = rsvpmaker_email_html($epost);
 			$sql = "select * from $wpdb->postmeta WHERE meta_key!='rsvpmail_sent' AND meta_key!='rsvprelay_to' AND post_id=$epost_id";
 			$meta = $wpdb->get_results($sql);
+			set_transient('group email meta',$meta);
 			foreach($meta as $row) {
 				if('rsvprelay_from' == $row->meta_key) {
-					$mail['from'] = $row->meta_value;
+					$mail['replyto'] = $mail['from'] = $row->meta_value;
 					$log .= 'from: '.$mail['from']."\n";
 				}
 				if('rsvprelay_fromname' == $row->meta_key)
@@ -152,6 +150,7 @@ function rsvpmaker_relay_queue() {
 					$mail['message_description'] = $row->meta_value;
 			}	
 		}
+		set_transient('group email mail',$mail);
 
 		if($hits == 1) {
 			$message_description = empty($message_description) ? '' : '<div class="rsvpexplain">' . $message_description . '</div>';
@@ -935,10 +934,7 @@ function rsvpmaker_qemail ($mail, $recipients) {
 				add_post_meta($post_id,'rsvprelay_to',$email);
 		}
 		$mail['html'] = 'hidden';
-		//rsvpmaker_debug_log($mail,'rsvpmaker_qemail_mail_array');
-		//rsvpmaker_debug_log($recipients,'rsvpmaker_qemail_recipients_added');
 	}
-	//rsvpmaker_debug_log($post_id,'rsvpmaker_qemail_insert_post_result');
 	if(is_multisite())
 		restore_current_blog();
 }
@@ -1023,6 +1019,7 @@ function hosts_and_subs_test () {
 
 function rsvpmaker_get_hosts_and_subdomains() {
     global $wpdb, $hosts_and_subdomains;
+	$hostalias = [];
 	if(!empty($hosts_and_subdomains))
 		return $hosts_and_subdomains;
 	if(is_multisite()) {
@@ -1041,10 +1038,23 @@ function rsvpmaker_get_hosts_and_subdomains() {
 			if(strpos($site->domain,$basedomain)) {
 				$hosts_and_subdomains['subdomains'][$site->blog_id] = str_replace('.'.$basedomain,'',$site->domain);
 			}
-			else
+			else {
 	            $hosts_and_subdomains['hosts'][$site->blog_id] = $site->domain;
+				$parts = explode('.',$site->domain);
+				//if base is toastmost.org and domain is tragicomedy.org, then tragicomedy@toastmost.org should still be recognized
+				$hostalias[$site->blog_id] = $parts[0];
+			}
         }
         restore_current_blog();
+		if(sizeof($hostalias))
+		{	
+				//print_r($hostalias);
+			foreach($hostalias as $blog_id => $h) {
+				if(!in_array($h, $hosts_and_subdomains['subdomains'])) {
+					$hosts_and_subdomains['subdomains'][$blog_id] = $h;
+				}	
+			}
+		}
     return $hosts_and_subdomains;
 }
 
@@ -1075,7 +1085,7 @@ function rsvpmail_recipients_by_slug_and_id($slug_and_id,$emailobj = NULL) {
 				$recipients[] = $email;
 			}
 		}
-		$recipients = array_merge($recipients,$additional_recipients);
+		$recipients = array_merge($recipients,$additional_recipients,$whitelist);
 		if(!in_array(strtolower($from),$recipients))
 			return 'BLOCKED'; //NOT FROM A RECOGNIZED MEMBER ADDRESS
 		set_transient('recipient_names',$recipient_names);
@@ -1092,7 +1102,6 @@ function rsvpmail_slug_and_id($email, $hosts_and_subdomains) {
 	$eparts = explode('@',$email);
 	if(is_multisite()) {
 		$message_blog_id = array_search($eparts[1],$hosts_and_subdomains['hosts']);
-		printf('<p>%s %d %s</p>',$eparts[1],$message_blog_id,var_export($hosts_and_subdomains['hosts'],true));
 		if($message_blog_id) {
 			return array('slug' => $eparts[0],'blog_id' => $message_blog_id, 'forwarder' => $email);
 		}
@@ -1143,4 +1152,161 @@ function rsvpmaker_recipients_no_problems($recipients) {
 			$cleanrecipients[] = $email;	
 	}
     return $cleanrecipients;
+}
+
+function rsvpmail_email_to_parts($email) {
+	global $wpdb;
+	preg_match('/([^@-]+)-{0,1}(.*)@(.+)/',$email,$match);
+	if(is_multisite()) {
+		$blog_id = get_blog_option(1,'old_email_subdomain_'.$match[1]);
+		if(!$blog_id) {
+			$sql = $wpdb->prepare("SELECT blog_id FROM $wpdb->blogs WHERE domain=%s",$match[1].'.'.$match[3]);
+			$blog_id = $wpdb->get_var($sql);	
+		}
+		if($blog_id) {
+			$fkey = empty($match[2]) ? 'members' : $match[2];
+			return array('subdomain'=>$match[1],'fwdkey'=>$fkey,'domain'=>$match[3],'blog_id'=>$blog_id);
+		}
+		else {
+			//root domain or mapped domain
+			$sql = $wpdb->prepare("SELECT blog_id FROM $wpdb->blogs WHERE domain=%s",$match[3]);
+			$blog_id = $wpdb->get_var($sql);
+			if($blog_id)	
+				return array('subdomain'=>'','fwdkey'=>$match[1],'domain'=>$match[3],'blog_id'=>$blog_id);
+			else {
+				$sql = $wpdb->prepare("SELECT blog_id FROM $wpdb->blogs WHERE domain=www.%s",$match[3]);
+				$blog_id = $wpdb->get_var($sql);
+				if($blog_id)	
+					return array('subdomain'=>'','fwdkey'=>$match[1],'domain'=>$match[3],'blog_id'=>$blog_id);	
+			}
+			}
+		return false;
+	}
+	//not multisite
+	if($match[3] == str_replace('www.','',parse_url(get_site_url(),PHP_URL_HOST)))
+		return array('subdomain'=>'','fwdkey'=>$match[1],'domain'=>$match[3],'blog_id'=>1);
+	else
+		return false;
+}
+
+function rsvpmail_get_consolidated_forwarders($blog_id, $subdomain, $domain) {
+    $join = ($subdomain) ? '-' : '';
+    $slug_ids = get_officer_slug_ids($blog_id);
+    if($slug_ids) {
+        foreach($slug_ids as $slug => $slug_id) {
+        foreach($slug_id as $user_id) {
+                if($user_id) {
+                    $officer = get_userdata($user_id);
+                    $recipients[$subdomain.$join.$slug.'@'.$domain][] = $officer->user_email;
+                }
+            }
+        }
+    }
+    $forward_by_id = (is_multisite()) ? get_blog_option($blog_id,'wpt_forward_general') : get_option('wpt_forward_general');
+    $basecamp = (is_multisite()) ? get_blog_option($blog_id,'wpt_forward_basecamp') : get_option('wpt_forward_basecamp');
+    if($forward_by_id) {
+        $ffemail = (is_multisite()) ? get_blog_option($blog_id,'findafriend_email') : get_option('findafriend_email');
+        $recipients[$ffemail] = [];
+        foreach($forward_by_id as $forwarder => $email) {
+            if(empty($recipients[$email]))
+                $recipients[$ffemail][] = $email;
+            else
+                foreach($recipients[$email] as $f)
+                    $recipients[$ffemail][] = $f;
+            }
+    }
+    if($basecamp) {
+        $recipients[$subdomain.$join.'basecamp@'.$domain] = [];
+        foreach($basecamp as $forwarder => $email) {
+            if(empty($recipients[$email]))
+                $recipients[$subdomain.$join.'basecamp@'.$domain][] = $email;
+            else
+                foreach($recipients[$email] as $f)
+                    $recipients[$subdomain.$join.'basecamp@'.$domain][] = $f;
+        }
+    }
+
+    $custom_forwarders = (is_multisite()) ? get_blog_option($blog_id,'custom_forwarders') : get_option('custom_forwarders');
+    if(!empty($custom_forwarders))
+    {
+        foreach($custom_forwarders as $forwarder => $emails) {
+			$recipients[$forwarder] = [];
+            foreach($emails as $email) {
+                if(!empty($recipients[$email])) {
+                    $recipients[$forwarder] = array_merge($recipients[$forwarder], $recipients[$email]);
+                }
+                else {
+                    $recipients[$forwarder][] = $email;
+                }
+            }
+        }
+    }
+
+    $members_on = (is_multisite() && $blog_id) ? get_blog_option($blog_id,'member_distribution_list', true) : get_option('member_distribution_list', true);
+    $officers_on = (is_multisite()) ? get_blog_option($blog_id,'officer_distribution_list') : get_option('officer_distribution_list');
+
+    if($members_on) {
+        $listvars = (is_multisite() && $blog_id) ? get_blog_option($blog_id,'member_distribution_list_vars') : get_option('member_distribution_list_vars');
+        $list_email = ($subdomain) ? $subdomain.'@'.$domain : "members@".$domain;
+        $recipients[$list_email] = rsvpmail_get_member_emails($blog_id);
+        if(!empty($listvars['additional']))
+        foreach($listvars['additional'] as $email) {
+            $recipients[$list_email][] = $email;
+        }
+        $recipients[$list_email.'_whitelist'] = $listvars['whitelist'];
+    }
+
+    if($officers_on) {
+        $listvars = (is_multisite() && $blog_id) ? get_blog_option($blog_id,'officer_distribution_list_vars') : get_option('officer_distribution_list_vars');
+        $list_email = ($subdomain) ? $subdomain.'-officers@'.$domain : "officers@".$domain;
+        $officers = (is_multisite() && $blog_id) ? get_blog_option($blog_id,'wp4toastmasters_officer_ids') : get_option('wp4toastmasters_officer_ids');
+
+        if($officers && is_array($officers)) {
+
+            foreach($officers as $id) {
+
+                $member = get_userdata($id);
+
+                if($member) {
+
+                    $email = strtolower($member->user_email);
+
+                    $recipients[$list_email][] = $email;
+
+                }
+
+            }
+            if(!empty($listvars['additional']))
+            foreach($listvars['additional'] as $email) {
+                $recipients[$list_email][] = $email;
+            }
+            $recipients[$list_email.'_whitelist'] = $listvars['whitelist'];
+		}
+    }
+	$admin_email = (is_multisite() && $blog_id) ? get_blog_option($blog_id,'admin_email') : get_option('admin_option');
+    $recipients[$subdomain.$join.'admin@'.$domain] = array($admin_email);
+	$recipients = apply_filters('rsvpmaker_consolidated_forwarders',$recipients, $blog_id);
+	return $recipients;
+}
+
+function rsvpmail_get_member_emails( $blog_id = 0 ) {
+
+	if ( empty( $blog_id ) ) {
+
+		$blog_id = get_current_blog_id();
+	}
+
+	$members = get_users(
+		array(
+			'blog_id' => $blog_id,
+			'orderby' => 'display_name',
+		)
+	);
+
+	$emails = array();
+
+	foreach ( $members as $member ) {
+		$emails[] = strtolower( $member->user_email );
+	}
+	return $emails;
 }

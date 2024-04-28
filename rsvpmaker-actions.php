@@ -4,21 +4,16 @@ add_action('init', 'rsvpmaker_init_router' );
 add_action('init', 'rsvp_options_defaults', 1 );
 add_action('init','rsvpmail_unsubscribe');
 add_action('init','rsvpmail_confirm_subscribe');
-add_action('init','rsvpmail_list_rsvpmodal_controller',1);
+//add_action('plugins_loaded','rsvpmail_list_rsvpmodal_controller',1); //trying to get this earlier than init
 add_action('init', 'remove_save_content_filters', 99 );
 add_action('init','rsvpmaker_create_nonce',1);
 add_action('init','rsvphoney_login',1);
-add_action('init', 'rsvp_firsttime', 1 );
 
 add_action('admin_init','rsvpmaker_queue_post_type');
-
-add_action( 'add_meta_boxes', 'rsvplanding_register_meta_boxes' );
 
 add_action( 'admin_bar_menu', 'toolbar_rsvpmaker', 99 );
 
 add_action( 'admin_enqueue_scripts', 'rsvpmaker_admin_enqueue' );
-
-add_action( 'admin_head', 'rsvpmaker_upcoming_admin_js' );
 add_action( 'admin_head', 'rsvpmaker_template_admin_title' );
 
 add_action('admin_init', 'rsvpmaker_plugin_add_privacy_policy_content' );
@@ -29,7 +24,7 @@ add_action('admin_init', 'rsvpmaker_editors' );
 add_action('admin_init', 'add_rsvpemail_caps' );
 add_action('admin_init', 'rsvp_csv' );
 add_action('admin_init', 'additional_editors_setup' );
-add_action('admin_init', 'rsvpmaker_setup_post' );
+//add_action('admin_init', 'rsvpmaker_setup_post' );
 add_action('admin_init', 'add_rsvpemail_caps' );
 
 add_action( 'admin_menu', 'my_events_menu' );
@@ -44,11 +39,9 @@ add_action( 'current_screen', 'rsvp_print', 999 );
 add_action( 'export_wp', 'export_rsvpmaker' );
 add_action( 'import_end', 'import_rsvpmaker' );
 add_action( 'log_paypal', 'log_paypal' );
-add_action( 'loop_end', 'rsvpmaker_archive_loop_end' );
 add_action( 'manage_posts_extra_tablenav', 'rsvpmaker_sort_message' );
-add_action( 'pre_get_posts', 'rsvpmaker_archive_pages' );
+//add_action( 'pre_get_posts', 'rsvpmaker_archive_pages' );
 add_action( 'plugins_loaded', 'rsvpmaker_load_plugin_textdomain' );
-add_action( 'plugins_loaded', 'rsvpmaker_gutenberg_check' );
 
 add_action( 'rsvp_daily_reminder_event', 'rsvp_daily_reminder' );
 add_action( 'rsvpmaker_cron_email_preview', 'rsvpmaker_cron_email_preview',10,3 );
@@ -58,7 +51,6 @@ add_action( 'rsvpmaker_email_list_okay', 'rsvpmaker_email_list_okay', 10, 1 );
 add_action( 'rsvpmaker_replay_email', 'rsvpmaker_replay_email', 10, 3 );
 add_action( 'rsvpmaker_send_reminder_email', 'rsvpmaker_send_reminder_email', 10, 2 );
 
-add_action( 'save_post', 'rsvplanding_save_meta_box' );
 add_action( 'save_post', 'rsvpmaker_save_calendar_data' );
 // stripe
 add_action( 'sc_after_charge', 'rsvpmaker_sc_after_charge' );
@@ -66,11 +58,15 @@ add_action( 'sc_after_charge', 'rsvpmaker_sc_after_charge' );
 add_action( 'template_redirect', 'rsvpmaker_email_template_redirect' );
 
 add_action('post_updated', function($post_id, $post_after, $post_before) {
-if($post_after->post_type == 'rsvpmaker')
-rsvpmaker_update_event_row ($post_id);
+global $wpdb;
 if('rsvpemail' == $post_after->post_type) {
 	$html = rsvpmaker_email_html($post_after); //update the styled html metadata
 }
+if(('rsvpmaker' == $post_after->post_type) && $post_after->post_title != $post_before->post_title) {
+	$table = get_rsvpmaker_event_table();
+	$wpdb->query($wpdb->prepare("update $table SET post_title=%s where event=%d",$post_after->post_title,$post_after->ID)); //keep title in sync
+}
+
 },10,3);
 
 add_action( 'user_register', 'RSVPMaker_register_chimpmail' );
@@ -133,6 +129,7 @@ add_action('init', 'rsvpmaker_submission_post' );
 add_action( 'wp_login', 'rsvpmaker_data_check' );
 add_action( 'quick_edit_custom_box', 'rsvpmaker_quick_edit_fields', 10, 2 );
 add_action( 'manage_posts_custom_column', 'rsvpmaker_custom_column', 99, 2 );
+add_action( 'manage_posts_custom_column', 'rsvpmaker_template_custom_column', 99, 2 );
 add_action( 'save_post', 'rsvpmaker_quick_edit_save', 1 );
 
 function rsvpmaker_init_router() {
@@ -172,3 +169,10 @@ function rsvpmaker_filter_debug() {
 }
 
 add_filter('get_the_excerpt','rsvpmaker_excerpt_filter',1);
+
+add_filter('wp_headers','rsvpmaker_headers');
+
+function rsvpmaker_headers($headers) {
+	rsvpmail_list_rsvpmodal_controller();//get cookies in at same time as standard headers
+	return $headers;
+}

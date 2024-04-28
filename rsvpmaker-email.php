@@ -47,7 +47,7 @@ function rsvpmailer($mail, $description = '') {
 		$mail['text'] = rsvpmaker_personalize_email($mail['text'],$mail['to'],$description);
 
 	if(isset($mail['subject']))
-		$mail['subject'] = do_shortcode($mail['subject']);
+		$mail['subject'] = html_entity_decode(do_shortcode($mail['subject']));
 
 	if(isset($mail['html']))
 	{
@@ -327,6 +327,26 @@ function rsvpemail_error_log($errors,$mail = array()) {
           // handle the options page
           function handle_options()
           {
+			if(isset($_POST["add_cap"])  && rsvpmaker_verify_nonce())
+			{
+				foreach($_POST["add_cap"] as $role => $type)
+					{
+						$role = sanitize_text_field($role);
+						if($type == 'publish')
+							add_rsvpemail_caps_role($role, true);
+						else
+							add_rsvpemail_caps_role($role);								
+					}
+			}
+
+		if(isset($_POST["remove_cap"]) && rsvpmaker_verify_nonce())
+			{
+				foreach($_POST["remove_cap"] as $role => $type)
+					{
+						remove_rsvpemail_caps_role(sanitize_text_field($role));								
+					}
+			}
+
 			if(isset($_POST['rsvpmailer_list_confirmation_message']) || isset($_POST['rsvpmail_list_rsvpmodal_css']) && rsvpmaker_verify_nonce()) {
 				update_option('rsvpmailer_list_confirmation_message',wp_kses_post(stripslashes($_POST['rsvpmailer_list_confirmation_message'])));
 				update_option('rsvpmail_list_rsvpmodal_on',isset($_POST['rsvpmail_list_rsvpmodal_on']));
@@ -351,26 +371,6 @@ function rsvpemail_error_log($errors,$mail = array()) {
 				  if(empty($_POST['chimp_add_new_users']))
 					 $options['chimp_add_new_users'] = false;
                   update_option($this->db_option, $options);
-
-				if(isset($_POST["add_cap"]))
-					{
-						foreach($_POST["add_cap"] as $role => $type)
-							{
-								$role = sanitize_text_field($role);
-								if($type == 'publish')
-									add_rsvpemail_caps_role($role, true);
-								else
-									add_rsvpemail_caps_role($role);								
-							}
-					}
-
-				if(isset($_POST["remove_cap"]))
-					{
-						foreach($_POST["remove_cap"] as $role => $type)
-							{
-								remove_rsvpemail_caps_role(sanitize_text_field($role));								
-							}
-					}
                   
                   echo '<div class="updated fade"><p>'.__('Plugin settings saved - mailing list.','rsvpmaker').'</p></div>';
               }
@@ -396,7 +396,18 @@ remove_script_host : false,
 </script>
 <div class="wrap" style="max-width:950px !important;">
 <?php rsvpmaker_admin_heading(__('RSVPMaker Email List','rsvpmaker'),__FUNCTION__,'email_list'); ?>
-<p>RSVPMaker provides its own mailing list management for sending event invitations and email newsletters. Because you shouldn't rely on the email server bundled with your website hosting for large-volume sending of email, the mailing list features are most useful in combination with the <a href="#postmark_integration">Postmark integration</a>.</p><p>Postmark is a good all-in-one solution for both broadcast / mailing list messages and reliable delivery of transactional messages such as RSVP confirmations. RSVPMaker also integrates with <a href="#mailchimp">Mailchimp</a>, provides limited support for <a href="#mailpoet">MailPoet</a>, and allows you to set <a href="#smtpetc">SMTP Mail Server options</a>.</p>
+<p>RSVPMaker provides its own mailing list management for sending event invitations and email newsletters. Because you shouldn't rely on the email server bundled with your website hosting for large-volume sending of email, the mailing list features are most useful in combination with the <a href="#postmark_integration">Postmark integration</a>.</p><p>Postmark is a good all-in-one solution for both broadcast / mailing list messages and reliable delivery of transactional messages such as RSVP confirmations.</p>
+<h3>Postmark Integration</h3>
+<?php
+if(!is_multisite() || current_user_can('manage_network') )
+	rsvpmaker_postmark_options();
+else {
+	if(rsvpmaker_postmark_is_live())
+		echo '<p>Postmark integration is active on this website, ensuring reliable email delivery.</p>';	
+	echo '<p>Postmark settings are controlled by the network administrator on WordPress multisite installations.</p>';
+}
+?>
+<!--  RSVPMaker also integrates with <a href="#mailchimp">Mailchimp</a>, provides limited support for <a href="#mailpoet">MailPoet</a>, and allows you to set <a href="#smtpetc">SMTP Mail Server options</a>. -->
 <form method="post" action="<?php echo admin_url('options-general.php?page=rsvpmaker-admin.php'); ?>">
 <?php
 rsvpemail_from_settings();
@@ -413,7 +424,9 @@ $options = get_rsvpmail_list_rsvpmodal_content();
 $title = $options['title'];
 $footer_text = $options['footer_text'];
 $checked = $rsvpmail_list_rsvpmodal_on ? 'checked="checked"' : '';
-$theme_colors = rsvpmail_filter_style_json();
+$theme_style = rsvpmail_filter_style_json();
+$theme_colors = empty($theme_style['colors']) ? array() : $theme_style['colors'];
+$theme_gradients = empty($theme_style['gradients']) ? array() : $theme_style['gradients'];
 printf('<p><input type="checkbox" name="rsvpmail_list_rsvpmodal_on" value="1" %s> Popup On <span="show_popup_options_checkbox"><input type="checkbox" onclick="showPopupOptions()"> Show Popup Options</span></p>',$checked);
 echo '<div id="show_popup_options" style="display:none;">';
 printf('<p>Title<br><input type="text" name="rsvpmail_list_rsvpmodal_content[title]" value="%s" ></p>',$title);
@@ -423,11 +436,15 @@ foreach($rsvpmail_list_rsvpmodal_css as $label => $content) {
 	printf('<p>CSS for %s<br><textarea rows="4" cols="80" name="rsvpmail_list_rsvpmodal_css[%s]">%s</textarea></p>',$label,$label,$content);
 }
 echo '<p>Examples of an additional CSS customization: .rsvpmodal-header h3 {font-size: 20px;} .rsvpmodal-body p {font-size: 18px;} .rsvpmodal-footer p {font-size: 12px;} </p>';
-echo '<div id="theme_colors">Colors used in your theme:<br>';
+echo '<h2 id="theme_colors">Colors used in your theme</h2>';
 foreach($theme_colors as $index => $color) {
 	printf('<div style="display: inline-block; width: 200px;">%s<br>%s<br><div style="width: 200px; height: 15px; border: thin solid #000; background-color:%s"></div></div>',$index,$color,$color);
 }
-echo '</div></div>';
+echo '<h2 id="theme_gradients">Gradients used in your theme</h2>';
+foreach($theme_gradients as $index => $color) {
+	printf('<div style="display: inline-block; width: 200px;">%s<br>%s<br><div style="width: 200px; height: 15px; border: thin solid #000; background-gradient:%s"></div></div>',$index,$color,$color);
+}
+//echo '</div>';
 ?>
 <h3>Add to Mailing List Checkbox for RSVP Forms</h3>
 <p>You can include an "Add me to your email list" checkbox on your RSVP forms to enlist people when they sign up for your events. This works with both MailChimp and MailPoet.</p>
@@ -447,172 +464,7 @@ $form = rsvpmail_signup_form();
 printf('<p>This snippet of code can be embedded in any external site from which you accept email list signups.</p><pre>%s</pre>',htmlentities($form));
 ?>
 </form>
-<div id="postmark_integration">
-<h3>Postmark Integration</h3>
-<?php
-if(!is_multisite() || current_user_can('manage_network') )
-	rsvpmaker_postmark_options();
-else {
-	if(rsvpmaker_postmark_is_live())
-		echo '<p>Postmark integration is active on this website, ensuring reliable email delivery.</p>';	
-	echo '<p>Postmark settings are controlled by the network administrator on WordPress multisite installations.</p>';
-}
-$options = get_option('chimp');
-?>
-</div>
-<h3 id="mailchimp">Mailchimp Integration</h3>
-<p><?php esc_html_e("These settings are related to integration with the MailChimp broadcast email service, as well as RSVPMaker's own functions for broadcasting email to website members or people who have registered for your events.",'rsvpmaker');?></p>			
-	<div id="poststuff" style="margin-top:10px;">
-	 <div id="mainblock" style="width:710px">
-	<div class="dbx-content">
-		 	<form name="EmailOptions" action="<?php echo esc_attr($action_url); ?>" method="post">
-			 <?php rsvpmaker_nonce(); ?>
-<input type="hidden" name="tab" value="email">
-					<input type="hidden" name="emailsubmitted" value="1" /> 
-					
-                    <p><?php esc_html_e('Email From','rsvpmaker');?>: 
-                      <input type="text" name="email-from" id="email-from" value="<?php if(isset($options["email-from"])) echo esc_attr($options["email-from"]); ?>" />
-                    </p>
-                    <p><?php esc_html_e('Email Name','rsvpmaker');?>: 
-                      <input type="text" name="email-name" id="email-name" value="<?php if(isset($options["email-name"])) echo esc_attr($options["email-name"]); ?>" />
-                    </p>
-                    <p><?php esc_html_e('MailChimp API-Key','rsvpmaker');?>: 
-                      <input type="text" name="chimp-key" id="chimp-key" value="<?php if(isset($options["chimp-key"])) echo esc_attr($options["chimp-key"]); ?>" />
-                    <br /><a target="_blank" href="http://kb.mailchimp.com/integrations/api-integrations/about-api-keys"><?php esc_html_e('Get an API key for MailChimp','rsvpmaker');?></a>
-                    </p>
-                    <p><?php
-					if(isset($options["chimp-key"])) {
-
-					esc_html_e('Default List','rsvpmaker');?>: 
-                      <select name="chimp-list" id="chimp-list" ><?php echo mailchimp_list_dropdown($options["chimp-key"], $options["chimp-list"]); ?></select>
-                    </p>
-                    <p><?php
-					}
-					esc_html_e('Attempt to Subscribe New WordPress user emails','rsvpmaker');?>: 
-                      <input type="checkbox" name="chimp_add_new_users" id="chimp_add_new_users" value="1" <?php echo (!empty($options["chimp_add_new_users"])) ? ' checked="checked" ' : ''; ?> />
-                    </p>
-                    <p><?php esc_html_e('Email to notify on API listSubscribe success/failure (optional)','rsvpmaker');?>: 
-                      <input type="text" name="add_notify" id="add_notify" value="<?php if(isset($options["add_notify"])) echo esc_attr($options["add_notify"]); ?>" />
-                    </p>
-
-                    <p><?php esc_html_e('Mailing Address','rsvpmaker');?>: 
-                      <input type="text" name="mailing_address" id="mailing_address" value="<?php if(isset($options["mailing_address"])) echo esc_attr($options["mailing_address"]); ?>" />
-                    </p>
-                    <p><?php esc_html_e('Company','rsvpmaker');?>: 
-                      <input type="text" name="company" id="company" value="<?php if(isset($options["company"])) echo esc_attr($options["company"]); ?>" />
-                    </p>
-<h3><?php esc_html_e('Who Can Publish and Send Email?','rsvpmaker');?></h3>
-<p><?php esc_html_e('By default, only the administrator has this right, but you can add it to other roles.','rsvpmaker');?></p>
-<?php $allroles = get_editable_roles(  ); 
-foreach($allroles as $slug => $properties)
-{
-if($slug == 'administrator')
-	continue;
-	echo esc_html($properties["name"]);
-	if(isset($properties["capabilities"]['publish_rsvpemails']))
-		printf(' %s <input type="checkbox" name="remove_cap[%s]" value="1" /> %s <br />',__('can publish and send broadcasts','rsvpmaker'),$slug,__('Remove','rsvpmaker'));
-	elseif(isset($properties["capabilities"]['edit_rsvpemails']))
-		printf(' %s <input type="checkbox" name="remove_cap[%s]" value="1" /> %s <br />',__('can edit draft emails','rsvpmaker'),$slug,__('Remove','rsvpmaker'));
-	else
-		printf(' %s <input type="radio" name="add_cap[%s]" value="edit" /> %s <input type="radio" name="add_cap[%s]" value="publish" /> %s <br />',__('grant right to','rsvpmaker'),$slug,__('Edit','rsvpmaker'),$slug,__('Publish and Send','rsvpmaker'));
-}
-submit_button();
-?>
-</form>
 <p>See also: <a target="_blank" href="<?php echo admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_email_template'); ?>">Email Template</a></p>
-				
-	 </div>
-
-	</div>
-</div>
-
-<div id="mailpoet">
-<?php rsvpmaker_admin_heading('MailPoet Integration','mailpoet'); ?>
-<h2>MailPoet Integration</h2>
-<p>MailPoet is a WordPress plugin and web service for sending email newsletters and other mass email, with the permission of the recipients.</p>
-<p>You can add RSVPMaker events or event listings to the content of a MailPoet newsletter using a modified versions of the RSVPMaker Shortcodes (see the <a href="<?php echo admin_url('edit.php?post_type=rsvpemail&page=email_get_content'); ?>">Content for Email</a> screen and the <a href="https://rsvpmaker.com/knowledge-base/shortcodes/" target="_blank">RSVPMaker Shortcodes Documentation</a>).</p>
-<?php
-	if (class_exists(\MailPoet\API\API::class)) {
-		$mailpoet_api = \MailPoet\API\API::MP('v1');
-		$lists = $mailpoet_api->getLists();
-		if(isset($_POST['rsvpmaker_mailpoet_list'])  && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')) )
-		{
-			$listok = (int) $_POST['rsvpmaker_mailpoet_list'];
-			update_option('rsvpmaker_mailpoet_list',$listok);
-			echo '<div class="notice notice-success"><p>MailPoet List Set</p></div>';
-		}
-		else
-			$listok = get_option('rsvpmaker_mailpoet_list');
-		$o = '<option value="">Choose List</option>';
-		foreach($lists as $list) {
-			$s = ($list['id'] == $listok) ? ' selected="selected" ' : '';
-			$o .= sprintf('<option value="%d" %s>%s</option>',$list['id'], $s, $list['name']);
-		}
-	printf('<form method="post" action="%s"><p>List to use with "Add me to your email list" checkbox <select name="rsvpmaker_mailpoet_list">%s</select><button>Update</button></p>%s</form>',site_url(sanitize_text_field($_SERVER['REQUEST_URI'])),$o,rsvpmaker_nonce());
-	}
-	else
-		echo '<p>MailPoet not enabled</p>';
-?>
-
-<h2 id="smtpetc">Email Server Settings</h3>
-<form name="notify_options" action="<?php echo esc_attr($action_url);?>" method="post">
-<?php rsvpmaker_nonce(); ?>
-<?php do_action('rsvpmaker_email_settings'); ?>
-<p><?php esc_html_e('These settings are related to transactional emails, such as registration confirmation messages. If you are using the Postmark integration or another plugin that improves the delivery of other WordPress generated emails such as password resets, you may be able to leave these settings at their defaults.','rsvpmaker'); ?></p>
-
-<p>
-<?php esc_html_e('From Email Address for All Notifications','rsvpmaker'); ?><br />
-<input type="text" name="enotify_option[from_always]" value="<?php if(!empty($options["from_always"])) echo esc_attr($options["from_always"]); elseif(!empty($options["smtp_useremail"])) echo esc_attr($options["smtp_useremail"]);?>" size="15" />
-</p>
-<h3 id="smtp"><?php esc_html_e('SMTP for Notifications','rsvpmaker'); ?></h3>
-<p><?php esc_html_e('For more reliable delivery of email notifications, enable delivery through the SMTP email protocol. Standard server parameters will be used for Gmail and the SendGrid service, or specify the server port number and security protocol','rsvpmaker'); ?>.</p>
-<p><?php esc_html_e('If you are using another plugin that improves the delivery of email notifications, such one of the <a href="https://wordpress.org/plugins/sendgrid-email-delivery-simplified/">SendGrid plugin</a> (which uses the SendGrid API rather than SMTP), leave this set to "None - use wp_mail()."','rsvpmaker'); ?>.</p>
-  <select name="enotify_option[smtp]" id="smtp">
-  <option value="" <?php if(isset($options["smtp"]) && ($options["smtp"] == '' )) {echo ' selected="selected" ';}?> ><?php esc_html_e('None - use wp_mail()','rsvpmaker'); ?></option>
-  <option value="gmail" <?php if(isset($options["smtp"]) && ($options["smtp"] == 'gmail')) {echo ' selected="selected" ';}?> >Gmail</option>
-  <option value="sendgrid" <?php if(isset($options["smtp"]) && ($options["smtp"] == 'sendgrid')) {echo ' selected="selected" ';}?> >SendGrid (SMTP)</option>
-  <option value="other" <?php if(isset($options["smtp"]) && ($options["smtp"] == 'other')) {echo ' selected="selected" ';}?> ><?php esc_html_e('Other SMTP (specified below)','rsvpmaker'); ?></option>
-  </select>
-<br />
-<?php esc_html_e('Email Account for Notifications','rsvpmaker'); ?>
-<br />
-<input type="text" name="enotify_option[smtp_useremail]" value="<?php if(isset($options["smtp_useremail"])) echo esc_attr($options["smtp_useremail"]);?>" size="15" />
-<br />
-<?php esc_html_e('Email Username','rsvpmaker'); ?>
-<br />
-<input type="text" name="enotify_option[smtp_username]" value="<?php if(isset($options["smtp_username"])) echo esc_attr($options["smtp_username"]);?>" size="15" />
-<br />
-<?php esc_html_e('Email Password','rsvpmaker'); ?>
-<br />
-<input type="text" name="enotify_option[smtp_password]" value="<?php if(isset($options["smtp_password"])) echo esc_attr($options["smtp_password"]);?>" size="15" />
-<br />
-<?php esc_html_e('Server (parameters below not necessary if you specified Gmail or SendGrid)','rsvpmaker'); ?><br />
-<input type="text" name="enotify_option[smtp_server]" value="<?php if(isset($options["smtp_server"])) echo esc_attr($options["smtp_server"]);?>" size="15" />
-<br />
-<?php esc_html_e('SMTP Security Prefix (ssl or tls, leave blank for non-encrypted connections)','rsvpmaker'); ?> 
-<br />
-<input type="text" name="enotify_option[smtp_prefix]" value="<?php if(isset($options["smtp_prefix"])) echo esc_attr($options["smtp_prefix"]);?>" size="15" />
-<br />
-<?php esc_html_e('SMTP Port','rsvpmaker'); ?>
-<br />
-<input type="text" name="enotify_option[smtp_port]" value="<?php if(isset($options["smtp_port"])) echo esc_attr($options["smtp_port"]);?>" size="15" />
-<br />
-
-<p><?php echo _e('See <a href="http://www.wpsitecare.com/gmail-smtp-settings/">this article</a> for additional guidance on using Gmail (requires a tweak to security settings in your Google account). If you have trouble getting Gmail or ssl or tls connections to work, an unencrypted port 25 connection to an email account on the same server that hosts your website should be reasonably secure since no data will be passed over the network.','rsvpmaker');?></p>
-
-<?php 
-if(!empty($options["smtp"]))
-	{
-?>
-<a href="<?php echo admin_url('options-general.php?page=rsvpmaker-admin.php&smtptest=1'); ?>"><?php esc_html_e('Send SMTP Test to RSVP To address','rsvpmaker'); ?></a>
-<?php
-	}
-?>
-<input type="hidden" name="tab" value="email">
-
-<?php submit_button(); ?>
-</div>
-</form>
 
 <?php              
           }
@@ -666,7 +518,7 @@ $result = $MailChimp->post("lists/$listId/members", array(
 }
 
 function RSVPMaker_register_chimpmail($user_id) {
-$chimp_options = get_option('chimp');
+$chimp_options = get_option('chimp', array());
 //attempt to add people who register with website, if specified on user form
 if(empty($chimp_options["chimp_add_new_users"]))
 	return;
@@ -704,7 +556,7 @@ function rsvpmaker_next_scheduled( $post_id, $returnint = false ) {
 						$query = array('cronemailpreview' => implode('-',$property_array["args"]),'timelord' => rsvpmaker_nonce('value'));
 						$preview = add_query_arg($query,get_permalink());
 						$note = admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_scheduled_email_list&editor_note='.$post_id);
-						return utf8_encode(rsvpmaker_date($rsvp_options["long_date"].' '.$rsvp_options["time_format"],$timestamp)).' '.$schedule . '<br><a href="'.$preview.'">Send Preview</a> ---- <a href="'.$cancel.'">Cancel</a>';
+						return mb_convert_encoding(rsvpmaker_date($rsvp_options["long_date"].' '.$rsvp_options["time_format"],$timestamp),'UTF-8').' '.$schedule . '<br><a href="'.$preview.'">Send Preview</a> | <a href="'.$cancel.'">Cancel</a>';
 						}
 					}
 			}
@@ -718,7 +570,6 @@ global $rsvp_options;
 global $post;
 if( empty( get_category_by_slug( 'rsvpmail-editors-note' ) ) )
 	wp_create_category( 'RSVPMail Editors Note' );
-
 ?>
 <div class="wrap">
 <?php rsvpmaker_admin_heading(__('Scheduled Email List','rsvpmaker'),__FUNCTION__); ?>
@@ -730,16 +581,10 @@ if( empty( get_category_by_slug( 'rsvpmail-editors-note' ) ) )
 	{
 		$post_id = (int) $_REQUEST['post_id'];
 		$permalink = get_permalink($post_id);
-		printf('<iframe width="%s" height="1000" src="%s"></iframe>','100%',add_query_arg('scheduling',1,$permalink));
-
-		/*
-		printf('<h3>Email Post: %s</h3><p><a href="post.php?action=edit&post=%s">Edit Post</a> | <a href="%s">View Post</a></p>',esc_html($post->post_title),esc_attr($post->ID),get_permalink($post->ID));
-		printf('<form action="%s" method="post">',admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_scheduled_email_list&post_id=').$post->ID);
-		echo '<input type="hidden" name="post_id" value="'.$post->ID.'" />';
-		RSVPMaker_draw_blastoptions();
-		rsvpmaker_nonce();
-		echo '<button>Save</button></form>';
-		*/
+		$post = get_post($post_id);
+		echo rsvpmaker_email_send_ui('', '');
+		echo '<p><a href="'.$permalink.'">View Controls with Content</a></p>';
+		//printf('<iframe width="%s" height="1000" src="%s"></iframe>','100%',add_query_arg('scheduling',1,$permalink));
 	}
 	elseif(isset($_GET['editor_note'])) {
 		rsvpmail_editors_note_ui(intval($_GET['editor_note']));
@@ -789,7 +634,7 @@ foreach($results as $row)
 						printf('<tr><td>%s <br /><a href="%s">%s</a> | <a href="%s">%s</a></td><td>',$post->post_title,admin_url('post.php?post='.$post_id.'&action=edit'),__('Edit Post','rsvpmaker'),admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_scheduled_email_list&post_id='.$post_id),__('Schedule Options','rsvpmaker'));
 						$schedule = (empty($property_array["schedule"])) ? '' : $property_array["schedule"];
 						
-						echo utf8_encode(rsvpmaker_date($rsvp_options["long_date"].' '.$rsvp_options["time_format"],$timestamp)).' '.$schedule;
+						echo mb_convert_encoding(rsvpmaker_date($rsvp_options["long_date"].' '.$rsvp_options["time_format"],$timestamp),'UTF-8').' '.$schedule;
 						echo '</td></tr>';
 						}
 					}
@@ -800,15 +645,27 @@ foreach($results as $row)
 						{
 						////print_r($property_array);
 						$post_id = $property_array["args"][0];
+
+						$signatures = get_post_meta($post_id,'signatures');
+						$cancel_links = '';
+						foreach($signatures as $signature) {
+							$cancel = add_query_arg('cancel',implode('-',$signature),get_permalink($post_id)).'&timelord='.rsvpmaker_nonce('value');
+							$next = wp_next_scheduled('rsvpmailer_delayed_send',$signature);
+							if($next) {
+								$cancel_links .= sprintf('<p>%s | <a href="%s">cancel</a></p>',rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$next),$cancel);
+							}
+							$next = wp_next_scheduled('rsvpmaker_cron_email',$signature);
+							if($next) {
+								$recurrence = wp_get_schedule( 'rsvpmaker_cron_email',$signature );
+								$cancel_links .= sprintf('<p>%s %s | <a href="%s">cancel</a></p>',rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$next),$recurrence,$cancel);
+							}	
+						}		
+				
 						$user_id = $property_array["args"][1];
 						$post = get_post($post_id);
 						if(!empty($post))
 							{
-							printf('<tr><td>%s (%s)<br /><a href="%s">%s</a> | <a href="%s">%s</a></td><td>',$post->post_title,__('Delayed Send','rsvpmaker'),admin_url('post.php?post='.$post_id.'&action=edit'),__('Edit Post','rsvpmaker'),admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_scheduled_email_list&timestamp='.$timestamp.'&cancel='.$post_id.'&user_id='.$user_id),__('Cancel','rsvpmaker'));
-							$schedule = (empty($property_array["schedule"])) ? '' : $property_array["schedule"];
-							
-							echo utf8_encode(rsvpmaker_date($rsvp_options["long_date"].' '.$rsvp_options["time_format"],$timestamp)).' '.$schedule;
-							echo '</td></tr>';
+							printf('<tr><td>%s (%s)<br /><a href="%s">%s</a></td><td>%s</td></tr>',$post->post_title,__('Delayed Send','rsvpmaker'),admin_url('post.php?post='.$post_id.'&action=edit'),__('Edit Post','rsvpmaker'),$cancel_links);
 							}
 						}
 					}
@@ -816,12 +673,35 @@ foreach($results as $row)
     } // end cron loop
 	echo '</table>';
 	}
+	rsvpmailer_post_promo_summary();
 ?>
 <h3><?php esc_html_e('Shortcodes for Scheduled Email Newsletters','rsvpmaker');?></h3>
 <p><?php esc_html_e('Shortcodes you can include with scheduled email include [rsvpmaker_upcoming] (which should be used without the calendar grid) and these others, intended specifically for newsletter style messages. The attributes are optional and shown with the default values.','rsvpmaker');?></p>
 <p>[rsvpmaker_recent_blog_posts weeks=&quot;1&quot;] (<?php esc_html_e('shows blog posts published within the timeframe, default 1 week','rsvpmaker');?>)</p>
 <p>[rsvpmaker_looking_ahead days=&quot;30&quot; limit=&quot;10&quot;] (<?php esc_html_e('include after rsvpmaker_upcoming for a linked listing of just the headlines and dates of events farther out on the schedule','rsvpmaker');?>)</p>
 <?php
+}
+
+function rsvpmailer_post_promo_summary() {
+	global $wpdb, $rsvp_options;
+	if(isset($_GET['cancel_promo']) && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')))
+	{
+		delete_post_meta(intval($_GET['cancel_promo']),'pending_post_promo');
+		echo '<p>Post promo cancelled</p>';
+	}
+	$promo_scheduled = wp_next_scheduled( 'rsvpmailer_post_promo' );
+	if($promo_scheduled) {
+	$results = $wpdb->get_results("select * from $wpdb->postmeta WHERE meta_key='pending_post_promo' ");
+	$titles = '';
+	foreach($results as $row) {
+		$cancel = array('timelord' => rsvpmaker_nonce('value'),'cancel_promo'=>$row->post_id);
+		$cancel_url = add_query_arg($cancel,admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_scheduled_email_list'));
+		if($titles)
+			$titles .= ', ';
+		$titles .= '<strong>'.get_the_title($row->post_id).'</strong> (<a href="'.$cancel_url.'">cancel</a>)';
+	}
+	printf('<p>Promo of latest blog post scheduled to send at %s, %d waiting %s</p>',rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$promo_scheduled),sizeof($results),$titles);
+	}
 }
 
 function rsvpmaker_cron_schedule_options() {
@@ -836,20 +716,20 @@ $notekey = get_rsvp_notekey();
 $ts = rsvpmaker_next_scheduled($post->ID);
 if(empty($ts))
 	{
-	echo '<p>Next broadcast: NOT SET</p>';
+	//echo '<p>Next broadcast: NOT SET</p>';
 	$timestamp = rsvpmaker_strtotime('+1 hour');
-	$day = (empty($cron["cron_active"])) ? (int) date('w',$timestamp) : $cron["cronday"];
-	$hour = (empty($cron["cron_active"])) ? (int) date('G',$timestamp)  : $cron["cronhour"];
+	$day = (empty($cron["cron_active"]) || empty($cron["cronday"])) ? (int) date('w',$timestamp) : $cron["cronday"];
+	$hour = (empty($cron["cron_active"]) || empty($cron["cronhour"])) ? (int) date('G',$timestamp)  : $cron["cronhour"];
 	}
 else
 	{
-	printf('<p>Next broadcast: %s</p>',$ts);
+	//printf('<p>Next broadcast: %s</p>',$ts);
 	$ts = rsvpmaker_next_scheduled($post->ID, true);//get the integer value
 	$day = date('w',$ts);
 	$hour = date('G',$ts);
 	}
 ?>
-<p><input type="radio" name="cron_active" value="1" <?php if(!empty($cron["cron_active"]) && ($cron['cron_active']) == '1') echo 'checked="checked"' ?> /> <?php echo __('Create schedule relative to this day/time','rsvpmaker');?>: <select name="cronday">
+<p><input type="hidden" name="cron_active" value="1" <?php if(!empty($cron["cron_active"]) && ($cron['cron_active']) == '1') echo 'checked="checked"' ?> /> <?php echo __('Create schedule relative to this day/time','rsvpmaker');?>: <select name="cronday">
 <?php
 $days = array(__('Sunday','rsvpmaker'),__('Monday','rsvpmaker'),__('Tuesday','rsvpmaker'),__('Wednesday','rsvpmaker'),__('Thursday','rsvpmaker'),__('Friday','rsvpmaker'),__('Saturday','rsvpmaker'));
 foreach($days as $index => $daytext)
@@ -892,6 +772,7 @@ foreach ($schedules as $sked)
 </p>
 
 <?php
+return;
 if($event_timestamp)
 {
 	$evopt = '';
@@ -963,7 +844,7 @@ foreach($conditions as $slug => $text)
 
 function RSVPMaker_draw_blastoptions() {
 global $post;
-$chimp_options = get_option('chimp');
+$chimp_options = get_option('chimp', array());
 if(empty($chimp_options["email-from"]))
 	{
 	printf('<p>%s: <a href="%s">%s</a></p>',__('You must fill in the RSVP Mailer settings before first use','rsvpmaker'),admin_url('options-general.php?page=rsvpmaker-email.php'),__('Settings','rsvpmaker'));
@@ -1007,7 +888,6 @@ echo mailchimp_list_dropdown($chimp_options["chimp-key"], $chosen);
 if(current_user_can('publish_rsvpemails'))
 	rsvpmaker_cron_schedule_options();
 }
-
 function RSVPMaker_email_notice () {
 global $post;
 ?>
@@ -1164,9 +1044,12 @@ function rsvpmailer_default_block_template_wrapper($content, $transactional = fa
 	if($transactional)
 		$rsvpmailer_default_block_template = get_rsvpmailer_tx_block_template();
 	else
-	$rsvpmailer_default_block_template = get_rsvpmailer_default_block_template();
+		$rsvpmailer_default_block_template = get_rsvpmailer_default_block_template();
 	if(!empty($rsvpmailer_default_block_template))
-		$content = preg_replace('/<div[^>]+class="wp-block-rsvpmaker-emailcontent"[^>]*>/',"$0 $content",$rsvpmailer_default_block_template, 1);
+		{
+		$temp = preg_replace('/<div[^>]+class="wp-block-rsvpmaker-emailcontent"[^>]*>/',"$0 <!--content-->",$rsvpmailer_default_block_template, 1);
+		$content = str_replace('<!--content-->',$content,$temp);
+		}		
 	return $content;
 }
 
@@ -1185,29 +1068,18 @@ if(!empty($_GET["rsvpevent_to_email"]) || !empty($_GET["post_to_email"]))
 				$permalink = get_permalink($id);
 				$post = get_post($id);
 				$content = '';
-				if($post->post_type == 'rsvpmaker')
-				{
-					$content .= sprintf("<!-- wp:heading -->\n<h2>%s</h2>\n<!-- /wp:heading -->\n",$post->post_title);
-					$block = rsvp_date_block($id);
-					if(!$block)
-						$block['dateblock'] = '';
-					$blockgraph = str_replace('</div><div class="rsvpcalendar_buttons">','<br />',$block['dateblock']);
-					$blockgraph = "<!-- wp:paragraph -->\n<p><strong>".strip_tags($blockgraph,'<br><a>').'</strong></p>'."\n<!-- /wp:paragraph -->";
-					$content .= $blockgraph;
-				}
 				if(!empty($_GET['excerpt'])) {
-					$content .= sprintf("<!-- wp:heading -->\n".'<h2><a href="%s" class="article">%s</a></h2>'."\n<!-- /wp:heading -->\n",$permalink,$post->post_title);
+					$content .= sprintf("<!-- wp:heading -->\n".'<h2><a class="headline-link" href="%s" class="article">%s</a></h2>'."\n<!-- /wp:heading -->\n",$permalink,$post->post_title);
 					$content .= rsvpmail_post_excerpt($post);
 				}
-				else
-					$content .= $post->post_content;
-				if( ( ($post->post_type == 'rsvpmaker') || ($post->post_type == 'rsvpmaker_template') ) && get_post_meta($post->ID,'_rsvp_on',true))
-				{
-					$rsvplink = sprintf($rsvp_options['rsvplink'],get_permalink($id).'#rsvpnow');
-					$content .= "\n\n<!-- wp:paragraph -->\n".$rsvplink."\n<!-- /wp:paragraph -->";
+				else {
+					$content = rsvpmail_post_format($post);
 				}
-
 				$title = $post->post_title;
+				if('rsvpmaker' == $post->post_type) {
+					$event = get_rsvpmaker_event($post->ID);
+					$title .= ' - '.rsvpmaker_date($rsvp_options['short_date'],$event->ts_start,$event->timezone);
+				}
 			}
 		else
 		{
@@ -1218,12 +1090,10 @@ if(!empty($_GET["rsvpevent_to_email"]) || !empty($_GET["post_to_email"]))
 					$content = '<!-- wp:rsvpmaker/event {"post_id":"'.$id.'","one_format":"button"} /-->';
 				$title = get_the_title($id);
 				$date = get_rsvp_date($id);		
-				if($date) {
-				
+				if($date) {				
 				$t = rsvpmaker_strtotime($date);
 				global $rsvp_options;
-				$title .= ' - '.rsvpmaker_date($rsvp_options["short_date"],$t);
-				
+				$title .= ' - '.rsvpmaker_date($rsvp_options["short_date"],$t);				
 				}
 			}
 		elseif($id == 'upcoming') {
@@ -1248,6 +1118,25 @@ if(!empty($_GET["rsvpevent_to_email"]) || !empty($_GET["post_to_email"]))
 			exit;
 			}
 	}
+	if(!empty($_GET["email_to_post"])) {
+		$email = get_post(intval($_GET["email_to_post"]));
+		$pattern = '/<div.+class="wp-block-rsvpmaker-emailcontent">/';
+		$split = preg_split($pattern,$email->post_content);
+		$content = str_replace("</div>
+		<!-- /wp:rsvpmaker/emailcontent -->",'',$split[1]);
+		$content = trim(str_replace("<!-- wp:rsvpmaker/emailcontent -->","",$content));
+		$my_post['post_title'] = $email->post_title;
+		$my_post['post_content'] = $content;
+		$my_post['post_type'] = 'post';
+		$my_post['post_status'] = 'draft';
+		$my_post['post_author'] = $current_user->ID;
+		if($post_id = wp_insert_post( $my_post ) )
+			{
+			$loc = admin_url("post.php?action=edit&post=".$post_id);
+			wp_redirect($loc);
+			exit;
+			}
+}
 }
 
 
@@ -1331,7 +1220,7 @@ return $text;
 }
 
 function rsvpmaker_personalize_email($content,$to,$description = '', $post_id = 0) {
-$chimp_options = get_option('chimp');
+$chimp_options = get_option('chimp', array());
 if(empty($chimp_options['mailing_address'])) $chimp_options['mailing_address'] = apply_filters('rsvpmaker_mailing_address','[not set in RSVPMaker Mailing List settings]');
 global $post;
 if($post_id)
@@ -1349,7 +1238,7 @@ $content = str_replace('*|CURRENT_YEAR|*',date('Y'),$content);
 if(isset($post->ID))
 $content = str_replace('/\*.{1,4}ARCHIVE.{1,4}\*/',get_permalink($post->ID),$content);
 $content = preg_replace('/<a .+FORWARD.+/','',$content);
-$content = preg_replace('/\*.+\*/','',$content); // not recognized, get rid of it.
+$content = preg_replace('/\*\|.+\|\*/','',$content); // not recognized, get rid of it.
 return $content;
 }
 
@@ -1379,9 +1268,13 @@ function rsvpmailer_submitted($html,$text,$postvars,$post_id,$user_id) {
 			}
 	}
 	
+	if(isset($postvars['pending_post_promo']) || sizeof($recipients) > 10) {
+		delete_post_meta($post_id,'pending_post_promo');
+	}
+
 	if(!empty($postvars["mailchimp"]) )
 	{
-	$chimp_options = get_option('chimp');
+	$chimp_options = get_option('chimp', array());
 	$MailChimp = new MailChimpRSVP($chimp_options["chimp-key"]);
 	$listID = sanitize_text_field($postvars["mailchimp_list"]);
 	update_post_meta($post_id, "_email_list",$listID);
@@ -1453,7 +1346,6 @@ function rsvpmailer_submitted($html,$text,$postvars,$post_id,$user_id) {
 	if(get_post_meta($post->ID,'rsvprelay_to',true) && !wp_get_schedule('rsvpmaker_relay_init_hook') && !rsvpmaker_postmark_is_live())
 		wp_schedule_event( time(), 'doubleminute', 'rsvpmaker_relay_init_hook' );
 } //end rsvpmailer_submitted
-
 
 function rsvpmaker_postvars_to_recipients($postvars) {
 	global $wpdb, $rsvpmaker_cron_context;
@@ -1678,31 +1570,31 @@ function rsvpmaker_template_inline_test($atts) {
 	return $html . '<pre>'.$text.'</pre>';
 }
 
-function rsvpmailer_delayed_send($post_id,$user_id,$posthash, $postvars = null) {
-	//wp_suspend_cache_addition(true);
-	rsvpmaker_debug_log("$post_id,$user_id, $posthash",'rsvpmailer_delayed_send args');
+function rsvpmailer_delayed_send($post_id,$user_id,$posthash, $postvars = null, $type='') {
 	if(empty($postvars))
 		$postvars = get_post_meta($post_id,'scheduled_send_vars'.$posthash,true);
+	if('pending_post_promo' == $type)
+		$postvars['pending_post_promo'] = true;
 	$epost = get_post($post_id);
+	if($epost->post_status != 'publish')
+		{
+			set_transient('rsvpmailer_delayed_send','not sent, post status='.$epost->post_status);
+			return;
+		}
 	$html = rsvpmaker_email_html($epost);
 	$text = rsvpmaker_text_version($html);
 	ob_start();
 	$result = rsvpmailer_submitted($html,$text,$postvars,$post_id,$user_id);
 	$result .= ob_get_clean();
-	rsvpmaker_debug_log($result,'rsvpmailer_submitted results');
-	//wp_suspend_cache_addition(false);
 }
 
 function rsvpmailer_add_editors_note($post) {
 	global $rsvpmaker_cron_context;
-	rsvpmaker_debug_log($rsvpmaker_cron_context,'cron context for editors note');
 	$editorsnote['add_to_head'] = '';
 	if(empty($rsvpmaker_cron_context))
 		return $editorsnote;
 	$notekey = get_rsvp_notekey($post->ID);
-	rsvpmaker_debug_log($notekey,'notekey');
 	$chosen = (int) get_post_meta( $post->ID, $notekey, true );
-	rsvpmaker_debug_log($chosen,'note chosen');
 	if(!$chosen)
 		return $editorsnote;
 
@@ -1718,11 +1610,10 @@ function rsvpmailer_add_editors_note($post) {
 
 	if ( ! empty( $postparts[1] ) ) {
 
-		$note .= sprintf( '<p><a href="%s">%s</a>', get_permalink( $chosen ), __( 'Read more', 'rsvpmaker' ) );
+		$note .= sprintf( '<p><a href="%s">%s</a>', rsvpemail_readmore_button(get_permalink($chosen),$chosen) );
 	}
 
 	$note = '<h2>'.$editorsnote['add_to_head']."</h2>\n".$note;
-	rsvpmaker_debug_log($note,'note');
 	if(strpos($post->post_content,'<!-- editors note goes here -->'))
 		$editorsnote['html'] = str_replace( '<!-- editors note goes here -->', $note, $post->post_content );
 	elseif(strpos($post->post_content,'wp-block-rsvpmaker-emailcontent'))
@@ -1748,7 +1639,7 @@ wp_admin_bar_render();
 
 if(!empty($rsvpmaker_cron_context))
 	return;
-$chimp_options = get_option('chimp');
+$chimp_options = get_option('chimp', array());
 $from_options = get_rsvpemail_from_settings();
 
 $post_id = $post->ID;
@@ -1796,11 +1687,27 @@ if(!empty($postvars)) {
 	$manage_network = current_user_can('manage_network');
 	$recipients = rsvpmaker_postvars_to_recipients($postvars);
 	$size = sizeof($recipients);
+	if($size > 20) {
+		$sample = implode(', ',array_slice($recipients, 0, 20)).' ... ';
+	}
+	else
+		$sample = implode(', ',$recipients);
 	if($size > 100 && empty($_POST['bigsend'])) {
 		//better get confirmation
 		$bigsend_prompt = '<div style="border: medium solid red; padding: 10px; margin-bottom: 20px;">';
-		$bigsend_prompt .= sprintf('<h3>Confirmation Required</h3><p>Email broadcasts to more than 100 emails require confirmation (this list is %d). Do you wish to proceed?</p>',sizeof($recipients));
+		$bigsend_prompt .= sprintf('<h3>Confirmation Required</h3><p>Email broadcasts to more than 100 emails require confirmation. This list is %d, including %s. Do you wish to proceed?</p>',$size,$sample);
 		$bigsend_prompt .= sprintf('<form id="confirmation" method="post" action="%s"><input type="hidden" name="bigsend" value="1"><button onclick="this.style=\'display:none;\';document.getElementById(\'status\').innerHTML=\'Sending ...\';">Confirm</button><div id="status"></div>',get_permalink());
+		$bigsend_prompt .= rsvpmaker_nonce('field');
+		$bigsend_prompt .= '</form>';
+		$bigsend_prompt .= '</div>';
+		$bigsend_prompt = apply_filters('rsvpmail_bigsend_prompt',$bigsend_prompt,get_current_blog_id(),$size);
+		echo $bigsend_prompt;
+	}
+	elseif($postvars["send_check"] && empty($_POST['send_confirmed'])) {
+		//better get confirmation
+		$bigsend_prompt = '<div style="border: medium solid red; padding: 10px; margin-bottom: 20px;">';
+		$bigsend_prompt .= sprintf('<h3>Confirmation Required</h3><p>If confirmed, this email will be sent to %d recipients including %s. Do you wish to proceed?</p>',$size,$sample);
+		$bigsend_prompt .= sprintf('<form id="confirmation" method="post" action="%s"><input type="hidden" name="send_confirmed" value="1"><button onclick="this.style=\'display:none;\';document.getElementById(\'status\').innerHTML=\'Sending ...\';">Confirm</button><div id="status"></div>',get_permalink());
 		$bigsend_prompt .= rsvpmaker_nonce('field');
 		$bigsend_prompt .= '</form>';
 		$bigsend_prompt .= '</div>';
@@ -1851,7 +1758,7 @@ if(!empty($postvars)) {
 	
 		if($cron["cron_active"] == '1')
 			{
-				$cron_fields = array("cronday", "cronhour", "cronrecur","cron_condition");
+				$cron_fields = array("cronday", "cronhour", "cronrecur"); //,"cron_condition"
 				foreach($cron_fields as $field)
 					$cron[$field] = sanitize_text_field($postvars[$field]);
 				$days = array('Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday');
@@ -1983,13 +1890,14 @@ echo mailchimp_list_dropdown($chimp_options["chimp-key"], $chosen);
 }
 ?>
 <div id="nonchimp">
-<div><input type="checkbox" name="preview" value="1" <?php if(!empty($cronpostvars['preview'])) echo 'checked="checked"'; ?> > <?php esc_html_e('Preview to','rsvpmaker');?>: <input type="text" name="previewto" value="<?php echo (isset($custom_fields["_email_preview_to"][0])) ? $custom_fields["_email_preview_to"][0] : $from_options["email-from"]; ?>" />
+<div><input type="checkbox" id="preview" name="preview" value="1" <?php if(!empty($cronpostvars['preview'])) echo 'checked="checked"'; ?> > <?php esc_html_e('Preview to','rsvpmaker');?>: <input type="text" name="previewto" id="previewto" value="<?php echo (isset($custom_fields["_email_preview_to"][0])) ? $custom_fields["_email_preview_to"][0] : $from_options["email-from"]; ?>" />
 <br><em>Send yourself a test first to check email formatting.</em>
 </div>
 <div><input type="checkbox" name="members" value="1" <?php if(isset($_GET['list']) && ($_GET['list'] == 'members') || !empty($cronpostvars['members'])) echo 'checked="checked"'; ?> > <?php esc_html_e('Website members','rsvpmaker');?></div>
 <div>
 <input type="checkbox" name="rsvp_guest_list" value="1" <?php if(!empty($cronpostvars['rsvp_guest_list'])) echo ' checked="checked" '; ?> > RSVP Mail Email List <?php rsvpmaker_email_segments_dropdown(); ?>
 </div>
+<div><input type="checkbox" name="attendees" id="attendees" value="1" <?php if(!empty($cronpostvars['attendees'])) echo ' checked="checked" '; ?> > <?php esc_html_e('Signed Up or Past Attendees','rsvpmaker');?> <select name="event" id="event"><option value=""><?php esc_html_e('Select Event','rsvpmaker');?></option><option value="any"><?php esc_html_e('Any event','rsvpmaker');?></option><?php echo $events_dropdown; ?></select></div>
 <div id="showmore_wrapper"><input type="checkbox" id="showmore" onclick="showMore();"> Show More Options</div>
 <div id="moreoptions" style="display: none;">
 <div><?php esc_html_e('Custom List','rsvpmaker');?><br /><textarea name="custom_list" rows="3" cols="80"></textarea></div>
@@ -2000,12 +1908,12 @@ echo mailchimp_list_dropdown($chimp_options["chimp-key"], $chosen);
 </div>
 <?php
 } ?>
-<div><input type="checkbox" name="attendees" value="1" <?php if(!empty($cronpostvars['attendees'])) echo ' checked="checked" '; ?> > <?php esc_html_e('Attendees','rsvpmaker');?> <select name="event"><option value=""><?php esc_html_e('Select Event','rsvpmaker');?></option><option value="any"><?php esc_html_e('Any event','rsvpmaker');?></option><?php echo $events_dropdown; ?></select></div>
 <div><input type="checkbox" name="rsvps_since" value="1" <?php if(!empty($cronpostvars['rsvps_since'])) echo ' checked="checked" '; ?> > <?php esc_html_e('RSVPs more recent than ','rsvpmaker');?> <input type="text" name="since" value="30" /> <?php esc_html_e('Days','rsvpmaker');?></div>
 <?php
 do_action("rsvpmaker_email_send_ui_options");
 ?>
-<p>For any of the above (not Mailchimp), send ONLY to list members who<br>
+<div style="padding: 10px; border: medium solid #000;">
+<p><strong>EXCLUDE Recipients</strong> For any of the above (not Mailchimp), send ONLY to list members who<br>
 <input type="radio" name="members_rsvp" value="1" <?php if(!empty($cronpostvars['members_rsvp']) && 1 == $cronpostvars['members_rsvp'] ) echo ' checked="checked" '; ?>>
 <?php esc_html_e('RSVP\'ed to the event specified below','rsvpmaker');?><br><input type="radio" name="members_rsvp" value="2" <?php if(!empty($cronpostvars['members_rsvp']) && 2 == $cronpostvars['members_rsvp'] ) echo ' checked="checked" '; ?> > <?php esc_html_e('DID NOT RSVP to the event specified below','rsvpmaker');?><br><input type="radio" name="members_rsvp" value="0" checked="checked" > N/A
 <br><select name="members_rsvp_event">
@@ -2015,14 +1923,17 @@ echo $events_dropdown;
 ?>
 </select>	
 </p>
+</div>
 </div><!--end more options -->
 </div><!--end nonchimp -->
-<p><button onclick="this.style='display:none';document.getElementById('sendbutton_status').innerHTML='Sending ...';"><?php esc_html_e('Send','rsvpmaker');?></button><div id="sendbutton_status"></div> <input type="radio" name="send_when" value="now" <?php if(!isset($_GET['scheduling'])) echo 'checked="checked"'; ?>> Now <input type="radio" name="send_when" value="schedule" > Schedule for <input type="date" name="send_date" value="<?php echo rsvpmaker_date('Y-m-d'); ?>"> <input name="send_time" type="time" value="<?php echo rsvpmaker_date('H:i',strtotime('+1 hour')); ?>"> <input type="radio" name="send_when" value="advanced" onclick="showCron()" <?php if(isset($_GET['scheduling'])) echo 'checked="checked"'; ?> > Advanced</p>
+<div><input type="checkbox" name="send_check" value="1"> Prompt for list confirmation before sending</div>
+<p><input type="radio" name="send_when" value="now" <?php if(!isset($_GET['post_id'])) echo 'checked="checked"'; ?>> Send Now <input type="radio" name="send_when" <?php if(isset($_GET['post_id'])) echo 'checked="checked"'; ?> value="schedule" > Schedule for <input type="date" name="send_date" value="<?php echo rsvpmaker_date('Y-m-d'); ?>"> <input name="send_time" type="time" value="<?php echo rsvpmaker_date('H:i',strtotime('+1 hour')); ?>"> <input type="radio" name="send_when" value="advanced" onclick="showCron()" > Advanced Scheduling </p>
 <?php 
 printf('<div id="cron_schedule_options" %s>',(isset($_GET['scheduling'])) ? '' : 'style="display:none"');
-//rsvpmaker_cron_schedule_options();
+rsvpmaker_cron_schedule_options();
 echo '</div>';
 ?>
+<p><button onclick="this.style='display:none';document.getElementById('sendbutton_status').innerHTML='Sending ...';"><?php esc_html_e('Send','rsvpmaker');?></button><div id="sendbutton_status"></div> </p>
 </form>
 <script>
 function hideControls() {
@@ -2044,15 +1955,8 @@ function showCron() {
 var x = document.getElementById("cron_schedule_options");
 x.style.display = "block";
 }
-
-$('#emailui').one('submit', function() {
-    $(this).find('button').attr('disabled', 'disabled');
-});
-
-$('#confirm').one('submit', function() {
-    $(this).find('button').attr('disabled', 'disabled');
-});
-
+document.getElementById("event").addEventListener("change", () => {document.getElementById("attendees").checked = true;});
+document.getElementById("previewto").addEventListener("change", () => {document.getElementById("preview").checked = true;});
 </script>
 <?php
 
@@ -2072,22 +1976,16 @@ foreach($signatures as $signature) {
 	//
 	$next = wp_next_scheduled('rsvpmailer_delayed_send',$signature);
 	if($next) {
-		printf('<p>Scheduled send: %s <a href="%s">cancel</a></p>',rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$next),$cancel);
+		printf('<p>Scheduled send: %s | <a href="%s">cancel</a></p>',rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$next),$cancel);
 	}
 	$next = wp_next_scheduled('rsvpmaker_cron_email',$signature);
 	if($next) {
 		$recurrence = wp_get_schedule( 'rsvpmaker_cron_email',$signature );
-		printf('<p>Scheduled send: %s %s <a href="%s">cancel</a></p>',rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$next),$recurrence,$cancel);
+		printf('<p>Scheduled send: %s %s | <a href="%s">cancel</a></p>',rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$next),$recurrence,$cancel);
 	}	
 }
 
-$promo_scheduled = wp_next_scheduled( 'rsvpmailer_post_promo' );
-if($promo_scheduled) {
-	$cancel = array('timelord' => rsvpmaker_nonce('value'),'cancel_promo'=>1);
-	printf('<p>Promo of latest blog post scheduled to send at %s (<a href="%s">cancel</a>)</p>',rsvpmaker_date($rsvp_options['long_date'].' '.$rsvp_options['time_format'],$promo_scheduled),add_query_arg($cancel,get_permalink()));
-}
-elseif(isset($_GET['cancel_promo']))
-	echo '<p>Scheduled post promo canceled.</p>';
+rsvpmailer_post_promo_summary();
 
 rsvpmaker_cron_email_preview_now();
 $ts = rsvpmaker_next_scheduled($post->ID);
@@ -2102,7 +2000,6 @@ if(isset($_GET['meta']) && current_user_can('manage_options')) {
 return '<div id="control-wrapper" ><h5>RSVP Mail Controls</h5>'.ob_get_clean().'</div>';
 }
 
-
 function RSVPMaker_extract_email() {
 
 global $wpdb;
@@ -2110,7 +2007,7 @@ $inchimp = '';
 if(isset($_POST["emails"]) && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')) )
 	{
 
-$chimp_options = get_option('chimp');
+$chimp_options = get_option('chimp',array());
 
 $apikey = $chimp_options["chimp-key"];
 $listId = $chimp_options["chimp-list"];
@@ -2162,6 +2059,21 @@ rsvpmaker_admin_heading(__('Extract Email Addresses','rsvpmaker'),__FUNCTION__);
 </form>
 <?php
 }
+
+function inline_array($text) {
+$lines = explode("\n",$text);
+$inline_array = array();
+foreach($lines as $line)
+	{
+		$line = trim($line);
+		if(strpos($line,'='))
+			{	
+			$parts = explode('=',$line);
+			$inline_array[$parts[0]] = $parts[1];
+			}
+	}
+return $inline_array;
+}	
 
 function rsvpmail_candidate_templates($alt_template = false) {
 	global $wpdb;
@@ -2246,7 +2158,7 @@ if(!empty($alts)) {
 echo "</p>\n";
 rsvpmaker_nonce();
 global $rsvp_options;
-$chimp_options = get_option('chimp');
+$chimp_options = get_option('chimp',array());
 if(empty($chimp_options['mailing_address']))
 	printf('<p><strong>%s</strong></p>',__('A physical mailing address should be entered in in RSVPMaker Mailing List settings.','rsvpmaker'));
 ?>
@@ -2332,10 +2244,11 @@ $rsvpmaker_custom_email_tag_styles['h1']='';
 $rsvpmaker_custom_email_tag_styles['h2']='';
 $rsvpmaker_custom_email_tag_styles['h3']='';
 $rsvpmaker_custom_email_tag_styles['h4']='';
+$rsvpmaker_custom_email_tag_styles['a']='color:darkblue';
 }
 
 printf('<h3 id="customcss">%s</h3><p>%s</p><code>.my-custom-class{background-image:linear-gradient(red,yellow);padding-bottom:5px}</code><br>
-<form id="custom_styles" name="custom_styles" method="post" action="%s"><textarea name="custom_style_input">%s</textarea><br>
+<form id="custom_styles" name="custom_styles" method="post" action="%s"><textarea name="custom_style_input" rows="10">%s</textarea><br>
 <label style="display:inline-block; width: 100px;">Base font</label> <input type="text" name="rsvpmaker_email_base_font" value="%s"> - set the base font to be used for all text unless otherwise specified<br />
 Example: make the base body text font larger (headlines will be sized up proportionately)<br><code>font-size: 20px;</code><br>
 Exemple: set the font size and font family<br><code>font-family: Verdana, sans-serif;font-size: 20px;</code><br>
@@ -2344,7 +2257,7 @@ Exemple: set the font size and font family<br><code>font-family: Verdana, sans-s
 <label style="display:inline-block; width: 100px;">CSS for h2</label> <input type="text" name="rsvpmaker_custom_email_tag_styles[h2]" value="%s" /><br>
 <label style="display:inline-block; width: 100px;">CSS for h3</label> <input type="text" name="rsvpmaker_custom_email_tag_styles[h3]" value="%s" /><br>
 <label style="display:inline-block; width: 100px;">CSS for h4</label> <input type="text" name="rsvpmaker_custom_email_tag_styles[h4]" value="%s" /><br>
-<label style="display:inline-block; width: 100px;">CSS for a</label> <input type="text" name="rsvpmaker_custom_email_tag_styles[a]" value="%s" /><br>
+<label style="display:inline-block; width: 100px;">CSS for a (link style)</label> <input type="text" name="rsvpmaker_custom_email_tag_styles[a]" value="%s" /><br>
 %s
 <button>Submit</button></form>',__('Custom Inline Styles','rsvpmaker'),__('Add custom styles that will replace a single class in the format ','rsvpmaker'),admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_email_template'),$custom,$rsvpmaker_email_base_font,
 $rsvpmaker_custom_email_tag_styles['p'],
@@ -2354,7 +2267,7 @@ $rsvpmaker_custom_email_tag_styles['h3'],
 $rsvpmaker_custom_email_tag_styles['h4'],
 $rsvpmaker_custom_email_tag_styles['a'],
 rsvpmaker_nonce('return'));
-echo '<p>Notes: customizations will not be reflected in the editor. If changing the font family, use <a href="https://www.w3schools.com/cssref/css_websafe_fonts.asp">web safe fonts</a> that do not rely on external stylesheets.</p>';
+echo '<p>Notes: customizations may not be reflected in the editor. If changing the font family, use <a href="https://www.w3schools.com/cssref/css_websafe_fonts.asp">web safe fonts</a> that do not rely on external stylesheets.</p>';
 
 echo '<h2>Current Class-to-Style Conversions</h2><div style="background-color: #fff">';
 $style_sub = rsvpmaker_get_style_substitutions();
@@ -2379,6 +2292,8 @@ function get_rsvpmail_custom_style_array() {
 		$array = array();
 	if(empty($array['rsvpmail-read-more']))
 		$array['rsvpmail-read-more'] = 'display: inline-block; background-color: #ddd; border: thin solid #333; border-radius: 5px; padding: 10px; margin-top: 20px; margin-bottom: 20px;';
+	if(empty($array['headline-link']))
+		$array['headline-link'] = 'text-decoration: none;color:#2f4f4f !important;';
 	return $array;
 }
 
@@ -2397,7 +2312,7 @@ function my_rsvpemail_menu() {
 global $rsvp_options;
 
 $parent_slug = "edit.php?post_type=rsvpemail";
-$page_title = __("Content for Email",'rsvpmaker');
+$page_title = __("Newsletter Builder",'rsvpmaker');
 $menu_title = $page_title;
 $capability = 'edit_others_rsvpemails';
 $menu_slug = "email_get_content";
@@ -2562,9 +2477,15 @@ function unsubscribed_list () {
 global $wpdb;
 $table = $wpdb->prefix . "rsvpmailer_blocked";
 $action = admin_url('edit.php?post_type=rsvpemail&page=unsubscribed_list');
+$ignore = get_option('ignore_postmark_supressions');
+
 if(isset($_POST['remove']) && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')) ) {
+	if(!$ignore)
+		$ignore = array();
 	foreach($_POST['remove'] as $email) {
 		rsvpmail_remove_problem($email);
+		if(rsvpmaker_postmark_is_live())
+			postmark_delete_supression($email);
 	}
 }
 
@@ -2588,12 +2509,15 @@ $results = $wpdb->get_results($sql);
 if(!empty($results))
 {
 printf('<form method="post" action="%s"><table><tr><th>Unblock</th><th>Email</th><th>Issue</th></tr>',$action);
+//patchstack fix
 foreach($results as $row)
 {
-	printf('<tr><td><input type="checkbox" name="remove[]" value="%s" /></td><td>%s</td><td>%s</td></tr>',$row->email,$row->email,$row->code);	
+	printf('<tr><td><input type="checkbox" name="remove[]" value="%s" /></td><td>%s</td><td>%s</td></tr>',esc_attr($row->email),esc_html($row->email),$row->code);	
 }
-echo '</table><p><input type="submit" value="Submit"></p>'.rsvpmaker_nonce('return').'</form>';
 }
+
+if(is_array($ignore))
+	printf('<p>Ignoring postmark supressions for %s</p>',implode(', ',$ignore));
 
 printf('<h2>Add Email Addresses as Unsubscribed Or Blocked</h2><form method="post" action="%s">
 <p>
@@ -2656,9 +2580,84 @@ wp_reset_query();
 }
 
 function email_get_content () {
-global $wpdb;
-;?>
-<?php rsvpmaker_admin_heading('Content for Email',__FUNCTION__); 
+global $wpdb, $current_user, $rsvp_options;
+rsvpmaker_admin_heading('Content for Email',__FUNCTION__); 
+
+if(isset($_POST['newsletter_choice'])) {
+	$newsletter_title = $content = '';
+	$log = '';
+	foreach($_POST['newsletter_choice'] as $choice) {
+		if(empty($choice))
+			continue;
+		$log .= sprintf('<p>%s</p>',$choice);
+		if('upcoming' == $choice) {
+			$content .= '<!-- wp:paragraph -->
+			<p></p>
+			<!-- /wp:paragraph -->
+			
+			<!-- wp:rsvpmaker/upcoming /-->'."\n\n";
+		} 
+		if('posts3' == $choice) {
+			$posts = get_posts(3);
+			foreach($posts as $post) {
+				$content .= rsvpmail_post_format($post)."\n\n";
+			}
+		} 
+		if('posts5' == $choice) {
+			$posts = get_posts(5);
+			foreach($posts as $post) {
+				$content .= rsvpmail_post_format($post)."\n\n";
+			}
+		} 
+		if('posts10' == $choice) {
+			$posts = get_posts(10);
+			foreach($posts as $post) {
+				$content .= rsvpmail_post_format($post)."\n\n";
+			}
+		} 
+		if('headlines10' == $choice) {
+			$posts = get_posts(10);
+			$content .= '<!-- wp:group {"layout":{"type":"constrained"}} -->
+			<div class="wp-block-group"><!-- wp:heading -->
+			<h2 class="wp-block-heading">From the Blog</h2>
+			<!-- /wp:heading -->'."\n\n";
+			foreach($posts as $post) {
+				$content .= "<!-- wp:paragraph -->\n<p><a href=".'"'.get_permalink($post->ID).'">'.esc_html($post->post_title)."</a></p>\n<!-- /wp:paragraph -->\n\n";
+			}
+			$content .= '</div>
+			<!-- /wp:group -->'."\n\n";
+		} 
+		else
+		{
+			$post = get_post(intval($choice));
+			$log .= sprintf('<pre>Post: %s</pre>',htmlentities(var_export($post,true)));
+			if($post) {
+				$content .= rsvpmail_post_format($post)."\n\n";
+				$log .= $content;
+				//wp_die($log);
+				if(empty($newsletter_title)) {
+					$newsletter_title = 'Newsletter: '.$post->post_title;
+					if('rsvpmaker' == $post->post_type) {
+						$event = get_rsvpmaker_event($post->ID);
+						$newsletter_title .= ' '.rsvpmaker_date(str_replace(', Y','',$rsvp_options['long_date']),$event->ts_start);
+					}
+				}
+		}
+	}
+	}
+	if(!empty($content)) {
+		$content = '<!-- wp:paragraph {"placeholder":"Add email content here"} -->'."\n<p></p>\n<!-- /wp:paragraph -->\n\n".$content;
+		$content = rsvpmailer_default_block_template_wrapper($content);
+		$newpost['post_title'] = $newsletter_title;
+		$newpost['post_content'] = $content;
+		$newpost['post_author'] = $current_user->ID;
+		$newpost['post_type'] = 'rsvpemail';
+		$newpost['post_status'] = 'publish';
+		$post_id = wp_insert_post($newpost);
+		if($post_id)
+			printf('<div class="notice notice-success is-dismissible"><p>Newsletter created: %s <a href="%s">Edit</a> | <a href="%s">View</a></p></div>',$newpost['post_title'],admin_url('post.php?action=edit&post='.$post_id),get_permalink($post_id));
+	}
+}
 
 $candidates = rsvpmail_candidate_templates();
 $options = '';
@@ -2673,12 +2672,7 @@ foreach($candidates as $candidate) {
 
 $options = '<optgroup label="Templates">'.$alt.'</optgroup><optgroup label="Previous Emails">'.$options.'</optgroup>';
 
-echo '<h2>'.esc_html('Create Based on Template or Previous Message','rsvpmaker').'</h2>';
-
-printf('<form id="alt_template" name="alt_template" method="get" action="%s"><input type="hidden" name="post_type" value="rsvpemail"><select name="template">%s</select></p><p><button>%s</button></p>',admin_url('post-new.php'),$options,__('Load Content','rsvpmaker'));
-
-$event_options = $options = '<option value="">'.__('None selected','rsvpmaker').'</option>';
-$event_options .= '<option value="upcoming">'.__('Upcoming Events','rsvpmaker').'</option>';
+$event_options = '<option value="upcoming">'.__('Upcoming Events','rsvpmaker').'</option>';
 $posts = '';
 $future = get_future_events();
 if(is_array($future))
@@ -2686,9 +2680,9 @@ foreach($future as $event)
 	{
 	$event_options .= sprintf('<option value="%s">%s - %s</option>'."\n",$event->ID,$event->post_title,date('F j, Y',rsvpmaker_strtotime($event->datetime)));
 	}
+$event_options = '<optgroup label="Events">'.$event_options.'</optgroup>';
 
-
-$sql = "SELECT ID, post_title FROM $wpdb->posts WHERE post_status='publish' AND post_type='post' ORDER BY post_date DESC LIMIT 0, 50";
+$sql = "SELECT ID, post_title FROM $wpdb->posts WHERE post_status='publish' AND post_type='post' ORDER BY post_date DESC LIMIT 0, 10";
 $wpdb->show_errors();
 $results = $wpdb->get_results($sql, ARRAY_A);
 if($results)
@@ -2697,8 +2691,15 @@ foreach ($results as $row)
 	{
 	$posts .= sprintf("<option value=\"%d\">%s</option>\n",$row["ID"],substr($row["post_title"],0,80));
 	}
-$posts = '<optgroup label="'.__('Recent Posts','rsvpmaker').'">'.$posts."</optgroup>\n";
+$postlists = '<option value="headlines10">'.__('10 Latest Blog Headline Links','rsvpmaker').'</option><option value="posts10">'.__('10 Latest Blog Posts','rsvpmaker').'</option><option value="posts5">'.__('5 Latest Blog Posts','rsvpmaker').'</option><option value="posts3">'.__('3 Latest Blog Posts','rsvpmaker').'</option>';
+$posts = '<optgroup label="'.__('Recent Posts','rsvpmaker').'">'.$postlists.$posts."</optgroup>\n";
 }
+
+$other = $wpdb->get_results("SELECT * FROM $wpdb->posts WHERE post_status='publish' AND post_type != 'post' AND post_type != 'rsvpmaker' AND post_type != 'rsvpmaker_template' AND post_type != 'rsvpmaker_form' AND post_type != 'rsvpemail'  AND post_type != 'attachment'  AND post_type != 'wp_navigation' AND post_type != 'wp_template' AND post_type != 'wp_template_part' ORDER BY post_modified DESC LIMIT 0,30");
+$oopt = '';
+foreach($other as $row)
+	$oopt .= sprintf("<option value=\"%d\">%s (%s)</option>\n",$row->ID,substr($row->post_title,0,80),$row->post_type);
+$oopt = '<optgroup label="'.__('Other Content','rsvpmaker').'">'.$oopt."</optgroup>\n";
 
 $po = '';
 $pages = get_pages();
@@ -2706,6 +2707,37 @@ foreach($pages as $page)
 	$po .= sprintf("<option value=\"%d\">%s</option>\n",$page->ID,substr($page->post_title,0,80));
 ?>
 
+<form action="<?php echo admin_url('edit.php?post_type=rsvpemail&page=email_get_content'); ?>" method="post" style="padding: 5px; background-color:#fff;">
+<?php rsvpmaker_nonce(); 
+?>
+<h2><?php esc_html_e('Newsletter Builder','rsvpmaker');?></h2>
+<p>Choose multiple blog posts or events to include as starting points for your newsletter.</p>
+<p><select name="newsletter_choice[]"><?php echo $posts. $event_options. $oopt; ?></select>
+<p><select name="newsletter_choice[]"><option value=""></option><?php echo $posts. $event_options. $oopt; ?></select>
+<p><select name="newsletter_choice[]"><option value=""></option><?php echo $posts. $event_options. $oopt; ?></select>
+<p><select name="newsletter_choice[]"><option value=""></option><?php echo $posts. $event_options. $oopt; ?></select>
+<p><select name="newsletter_choice[]"><option value=""></option><?php echo $posts. $event_options. $oopt; ?></select>
+<div id="emptychoice"><p><select name="newsletter_choice[]"><option value=""></option><?php echo $posts. $event_options. $oopt; ?></select></p></div>
+<div id="addhere"><a href="#" id="addchoice">+ More choices</a></div>
+<p><input type="checkbox" name="excerpt" value="1" checked="checked"> <strong>Use Excerpt</strong> Blog posts should include a Read More link* </p>
+<p><button><?php esc_html_e('Create Newsletter','rsvpmaker');?></button></p>
+</form>	
+<p><em>* For better control over what content will be chosen for the excerpt, use the <a target="_blank" href="https://rsvpmaker.com/knowledge-base/how-to-import-blog-and-event-content-into-invitation-emails-and-email-newsletters/#moreblock">More block</a> in the body of the blog post.</em></p>
+<script>
+	var choice = document.getElementById('emptychoice').innerHTML;
+	var el = document.getElementById('addchoice');
+var addChoice = function () {
+	let addhere = document.getElementById('addhere');
+	addhere.innerHTML = choice + choice + choice + choice +choice;
+}
+
+el.addEventListener('click', addChoice);
+</script>
+<?php
+echo '<h2>'.esc_html('Create Based on Template or Previous Message','rsvpmaker').'</h2>';
+
+printf('<form id="alt_template" name="alt_template" method="get" action="%s"><input type="hidden" name="post_type" value="rsvpemail"><select name="template">%s</select></p><p><button>%s</button></p></form>',admin_url('post-new.php'),$options,__('Load Content','rsvpmaker'));
+?>
 <form action="<?php echo admin_url('edit.php?post_type=rsvpemail'); ?>" method="get">
 <?php rsvpmaker_nonce(); ?>
 <h2><?php esc_html_e('Email Based on Event','rsvpmaker');?></h2><p><select name="rsvpevent_to_email"><?php echo $event_options; ?></select>
@@ -2721,8 +2753,8 @@ foreach($pages as $page)
 </p>
 <button><?php esc_html_e('Load Content','rsvpmaker');?></button>
 </form>	
-<form action="<?php echo admin_url('edit.php?post_type=rsvpemail'); ?>" method="get">
-<?php rsvpmaker_nonce(); ?>
+
+
 <h2><?php esc_html_e('Email Based on Page','rsvpmaker');?></h2>
 <p><select name="post_to_email"><?php echo $po; ?></select>
 </select>
@@ -3009,7 +3041,6 @@ function is_email_context () {
 }
 
 function rsvpmaker_cron_email_send($post_id,$user_id,$posthash = '') {
-	rsvpmaker_debug_log("$post_id,$user_id,$posthash",'cron email send args');
 	global $rsvpmaker_cron_context;
 	$rsvpmaker_cron_context = 2; // 1 means preview
 	rsvpmailer_delayed_send($post_id,$user_id,$posthash);
@@ -3043,10 +3074,14 @@ function rsvpmaker_row_actions( $actions, WP_Post $post ) {
 	if(current_user_can('edit_post',$post->ID))
 	{
 		if($post->post_type == 'rsvpmaker') {
-			$actions['rsvpmaker_options'] = sprintf('<a href="%s">%s</a>',admin_url('edit.php?post_type=rsvpmaker&page=rsvpmaker_details&post_id=').$post->ID,__('Event Options','rsvpmaker'));
+			$actions['rsvpmaker_options'] = sprintf('<a href="%s">%s</a>',admin_url('post.php?action=edit&tab=basics&post=').$post->ID,__('Event Options','rsvpmaker'));
 			$actions['rsvpmaker_invite2'] = sprintf('<a href="%s">%s</a>',admin_url('edit.php?post_type=rsvpemail&rsvpevent_to_email=').$post->ID,__('Embed in RSVP Email','rsvpmaker'));	
-			}
+		}
 		$actions['rsvpmaker_invite'] = sprintf('<a href="%s">%s</a>',admin_url('edit.php?post_type=rsvpemail&post_to_email=').$post->ID,__('Copy to RSVP Email','rsvpmaker'));
+		if($post->post_type != 'rsvpmaker')
+			$actions['excerpt_to_email'] = sprintf('<a href="%s">%s</a>',admin_url('edit.php?post_type=rsvpemail&excerpt=1&post_to_email=').$post->ID,__('Excerpt to RSVP Email','rsvpmaker'));
+		if(($post->post_type == 'rsvpmaker') || ($post->post_type == 'rsvpmaker_template'))
+			$actions['copy_to_template'] = sprintf('<a href="%s">%s</a>',admin_url('?copy_to_rsvp_template=').$post->ID,__('Copy to New Template','rsvpmaker'));
 	}
 	else {
 	if($post->post_type == 'rsvpmaker')
@@ -3084,7 +3119,7 @@ function get_rsvp_notekey($epost_id = 0) {
 		$stamp = rsvpmaker_next_scheduled($epost_id, true);
 		if(empty($stamp))
 			return 'nonesuch';
-		wp_die($stamp);
+		//wp_die($stamp);
 		//$stamp = preg_replace('/M [a-z]+$/','M',$stamp);
 		$notekey = 'editnote'.rsvpmaker_date('Y-m-d',$stamp);//date('YmdH',rsvpmaker_strtotime($stamp));
 	}
@@ -3192,7 +3227,7 @@ else
 	rsvpmail_add_problem($e,'unsubscribed');
 	echo '<p>'.__('Unsubscribed <strong>'.$e.'</strong> from website email lists','rsvpmaker').'</p>';
 	$msg = 'RSVPMaker unsubscribe: '.$e;
-	$chimp_options = get_option('chimp');
+	$chimp_options = get_option('chimp', array());
 	if(!empty($chimp_options) && !empty($chimp_options["chimp-key"]))
 	{
 	$apikey = $chimp_options["chimp-key"];
@@ -3377,7 +3412,7 @@ rsvpmaker_admin_page_bottom($hook);
 function get_rsvpmaker_notification_templates () {
 global $email_context;
 $email_context = true;
-$templates = get_option('rsvpmaker_notification_templates');
+$templates = get_option('rsvpmaker_notification_templates', array());
 //$template_forms represents the defaults
 $template_forms['notification'] = array('subject' => 'RSVP [rsvpyesno] for [rsvptitle] on [rsvpdate]','body' => "Just signed up:\n\n<div class=\"rsvpdetails\">[rsvpdetails]</div>");
 $template_forms['confirmation'] = array('subject' => 'Confirming RSVP [rsvpyesno] for [rsvptitle] on [rsvpdate]','body' => "<div class=\"rsvpmessage\">[rsvpmessage]</div>\n\n<div class=\"rsvpdetails\">[rsvpdetails]</div>\n\nIf you wish to change your registration, you can do so using the button below. [rsvpupdate]");
@@ -3450,7 +3485,7 @@ $notification_body = $templates['notification']['body'];
 foreach($rsvpdata as $field => $value)
 	$notification_body = str_replace('['.$field.']',$value,$notification_body);
 	$notification_body = rsvpmaker_email_html($notification_body);
-
+	$notification_body .= "\n<p>".'<a href="'.esc_attr(admin_url('edit.php?post_type=rsvpmaker&page=rsvp_report&event='.$post->ID)).'">RSVP Report</a></p>';
 	$rsvp_to_array = explode(",", $rsvp_to);
 	$rsvp_to_array = apply_filters('rsvp_to_array',$rsvp_to_array);
 	foreach($rsvp_to_array as $to)
@@ -3480,8 +3515,12 @@ foreach($rsvpdata as $field => $value)
 	$confirmation_body = rsvpmaker_email_html($confirmation_body);	
 	$mail["html"] = wpautop($confirmation_body);
 	if(isset($post->ID)) // not for replay
-	$mail["ical"] = rsvpmaker_to_ical_email ($post->ID, $rsvp_to, $rsvp["email"], rsvpmaker_text_version($confirmation_body));
-	rsvpmaker_debug_log($mail["ical"],'ical text rsvp_notifications_via_template');
+	{
+		$mail["ical"] = rsvpmaker_to_ical_email ($post->ID, $rsvp_to, $rsvp["email"], rsvpmaker_text_version($confirmation_body));
+		$event_title = get_the_title($post->ID);
+		$dateblock = rsvp_date_block_email( $post->ID );
+		$mail['html'] = '<h1>'.esc_html($event_title).'</h1>'."\n".$dateblock."\n".$mail['html'];
+	} 
 	$mail["to"] = $rsvp["email"];
 	if(!empty($rsvp['first']))
 		$mail['toname'] = $rsvp['first'].' '.$rsvp['last'];
@@ -3553,7 +3592,6 @@ function rsvp_confirmation_after_payment ($rsvp_id) {
 		$rsvpdata['rsvpdate'] = get_rsvp_date($rsvp['event'],'long_date');
 	elseif(strpos($rsvpdata['rsvpdate'],':'))
 		$rsvpdata['rsvpdate'] = rsvpmaker_date($rsvp_options['long_date'],rsvpmaker_strtotime($rsvpdata['rsvpdate']));
-	rsvpmaker_debug_log($rsvpdata,'rsvp_confirmation_after_payment rsvpdata');
 
 	$guests = $wpdb->get_results("SELECT * FROM ".$wpdb->prefix."rsvpmaker WHERE master_rsvp=$rsvp_id");
 	if($guests) {
@@ -3562,8 +3600,6 @@ function rsvp_confirmation_after_payment ($rsvp_id) {
 		}
 		$rsvpdata['guests'] = implode(', ',$guestarr);
 	}
-
-	//rsvpmaker_debug_log($rsvpdata,'rsvp_confirmation_after_payment');
 		
 	$details = '';
 	foreach($rsvpdata as $label => $value)
@@ -3627,6 +3663,8 @@ function previewtest () {
 
 function check_mailchimp_email ($email) {
 $chimp_options = get_option('chimp');
+if(!$chimp_options)
+	return;
 $apikey = $chimp_options["chimp-key"];
 $listId = $chimp_options["chimp-list"];
 $email = trim(strtolower($email));
@@ -3741,13 +3779,13 @@ function event_title_link () {
 		$time_format .= ' T';
 		}
 	$t = get_rsvpmaker_timestamp($post->ID);
-	$display_date = utf8_encode(rsvpmaker_date($rsvp_options["long_date"].' '.$time_format,$t));
+	$display_date = mb_convert_encoding(rsvpmaker_date($rsvp_options["long_date"].' '.$time_format,$t),'UTF-8');
 	$permalink = get_permalink($post->ID);
 	return sprintf('<p class="event-title-link"><a href="%s">%s - %s</a></p>',$permalink,esc_html($post->post_title),esc_html($display_date));
 }
 
 function rsvpmaker_mailchimp_init() {
-$chimp_options = get_option('chimp');
+$chimp_options = get_option('chimp',array());
 if(empty($chimp_options["chimp-key"]))
 	return;
 $apikey = $chimp_options["chimp-key"];
@@ -3985,8 +4023,6 @@ function rsvpmaker_included_styles () {
 	}
 	
 function rsvpmaker_template_inline($query_post_id = 0) {
-	//email_content_minfilters();
-	//no javascript
 		
 		global $post;
 		global $email_styles;
@@ -4058,6 +4094,7 @@ function rsvpmaker_template_inline($query_post_id = 0) {
 		<?php
 		$content = ob_get_clean();
 		$content = rsvpmaker_email_html($content,$post->ID);
+		$content = rsvpmaker_youtube_email($content);
 update_post_meta($post->ID,'_rsvpmail_text',rsvpmaker_text_version($content));
 $wp_query = $wp_query_backup;
 return $content;
@@ -4089,11 +4126,21 @@ function rsvpmaker_get_style_substitutions_file() {
 	$output = '';
 	$rsvpmaker_custom_email_tag_styles = get_option('rsvpmaker_custom_email_tag_styles');
 	if(is_array($rsvpmaker_custom_email_tag_styles)) {
-		foreach($rsvpmaker_custom_email_tag_styles as $tag => $style)
-			$output .= ".editor-styles-wrapper ".$tag." {".$style."}\n";
+		foreach($rsvpmaker_custom_email_tag_styles as $tag => $style) {
+			if('a' != $tag)
+				$output .= ".editor-styles-wrapper ".$tag." {".$style."}\n";
+		}
 	}
+	$editor_link_style = empty($rsvpmaker_custom_email_tag_styles['a']) ? 'color:darkblue' : $rsvpmaker_custom_email_tag_styles['a'];
+	//$output .= '.editor-styles-wrapper .wp-block-post-content .wp-block-rsvpmaker-emailcontent a:where(:not(.wp-element-button)) {'.$editor_link_style."}\n";
+	$output .= '.editor-styles-wrapper .wp-block-post-content a:where(:not(.wp-element-button)) {'.$editor_link_style." !important}\n";
 	foreach($subs as $class => $style)
 		$output .= ".editor-styles-wrapper .".$class." {".$style."}\n";
+	if(isset($subs['headline-link'])) {
+		$output .= 	'.editor-styles-wrapper .wp-block-post-content h1>a.headline-link:where(:not(.wp-element-button)) {'.$subs['headline-link']."}\n";
+		$output .= 	'.editor-styles-wrapper .wp-block-post-content h2>a.headline-link:where(:not(.wp-element-button)) {'.$subs['headline-link']."}\n";
+		$output .= 	'.editor-styles-wrapper .wp-block-post-content h3>a.headline-link:where(:not(.wp-element-button)) {'.$subs['headline-link']."}\n";
+	}
 	$output .= "cite {font-style: italic;}\n";
 	$tooltips = array(
 		'wp-block-columns' => 'In email, support for the columns block is limited to two equal width columns',
@@ -4133,34 +4180,78 @@ position:absolute;
 {
 	display: block;
 }
+.editor-styles-wrapper h1.editor-post-title__input {
+	width: 95%;
+	max-width: 95%;
+	font-size: 28px;
+	margin-left:auto;
+	margin-right:auto;
+	background-color: #fff;
+	color: #000;
+}
+.editor-styles-wrapper ul, li {
+	margin-left: 5px;
+}
+.editor-styles-wrapper, .editor-styles-wrapper div, .editor-styles-wrapper p {
+'.$subs['wp-block-rsvpmaker-emailbody'].'
+}
+.editor-styles-wrapper {
+background-color: #ffffff;
+color: #000000;
+}
+body {
+	--wp--preset--color--primary: #FFFFFF;--wp--preset--color--secondary: #000000;--wp--preset--color--tertiary: #F6F6F6;
+}
 ';
 	$upload_dir   = wp_upload_dir(); 
 	if ( ! empty( $upload_dir['basedir'] ) ) {
 		$fname = $upload_dir['basedir'].'/rsvpmailer-editor.css';
 		file_put_contents($fname, $output);
 		return $upload_dir['baseurl'].'/rsvpmailer-editor.css';
-	}	
+	}
 	return false;
 }
+
+add_shortcode('jsontest','jsontest');
+function jsontest() {
+	$serial = 'a:3:{s:7:"version";i:2;s:8:"settings";a:9:{s:15:"appearanceTools";b:0;s:29:"useRootPaddingAwareAlignments";b:0;s:6:"border";a:4:{s:5:"color";b:0;s:6:"radius";b:0;s:5:"style";b:0;s:5:"width";b:0;}s:5:"color";a:12:{s:10:"background";b:1;s:6:"custom";b:1;s:13:"customDuotone";b:1;s:14:"customGradient";b:1;s:14:"defaultDuotone";b:1;s:16:"defaultGradients";b:1;s:14:"defaultPalette";b:1;s:7:"duotone";a:1:{s:7:"default";a:8:{i:0;a:3:{s:4:"name";s:14:"Dark grayscale";s:6:"colors";a:2:{i:0;s:7:"#000000";i:1;s:7:"#7f7f7f";}s:4:"slug";s:14:"dark-grayscale";}i:1;a:3:{s:4:"name";s:9:"Grayscale";s:6:"colors";a:2:{i:0;s:7:"#000000";i:1;s:7:"#ffffff";}s:4:"slug";s:9:"grayscale";}i:2;a:3:{s:4:"name";s:17:"Purple and yellow";s:6:"colors";a:2:{i:0;s:7:"#8c00b7";i:1;s:7:"#fcff41";}s:4:"slug";s:13:"purple-yellow";}i:3;a:3:{s:4:"name";s:12:"Blue and red";s:6:"colors";a:2:{i:0;s:7:"#000097";i:1;s:7:"#ff4747";}s:4:"slug";s:8:"blue-red";}i:4;a:3:{s:4:"name";s:8:"Midnight";s:6:"colors";a:2:{i:0;s:7:"#000000";i:1;s:7:"#00a5ff";}s:4:"slug";s:8:"midnight";}i:5;a:3:{s:4:"name";s:18:"Magenta and yellow";s:6:"colors";a:2:{i:0;s:7:"#c7005a";i:1;s:7:"#fff278";}s:4:"slug";s:14:"magenta-yellow";}i:6;a:3:{s:4:"name";s:16:"Purple and green";s:6:"colors";a:2:{i:0;s:7:"#a60072";i:1;s:7:"#67ff66";}s:4:"slug";s:12:"purple-green";}i:7;a:3:{s:4:"name";s:15:"Blue and orange";s:6:"colors";a:2:{i:0;s:7:"#1900d8";i:1;s:7:"#ffa96b";}s:4:"slug";s:11:"blue-orange";}}}s:9:"gradients";a:1:{s:7:"default";a:12:{i:0;a:3:{s:4:"name";s:31:"Vivid cyan blue to vivid purple";s:8:"gradient";s:65:"linear-gradient(135deg,rgba(6,147,227,1) 0%,rgb(155,81,224) 100%)";s:4:"slug";s:31:"vivid-cyan-blue-to-vivid-purple";}i:1;a:3:{s:4:"name";s:36:"Light green cyan to vivid green cyan";s:8:"gradient";s:63:"linear-gradient(135deg,rgb(122,220,180) 0%,rgb(0,208,130) 100%)";s:4:"slug";s:36:"light-green-cyan-to-vivid-green-cyan";}i:2;a:3:{s:4:"name";s:45:"Luminous vivid amber to luminous vivid orange";s:8:"gradient";s:67:"linear-gradient(135deg,rgba(252,185,0,1) 0%,rgba(255,105,0,1) 100%)";s:4:"slug";s:45:"luminous-vivid-amber-to-luminous-vivid-orange";}i:3;a:3:{s:4:"name";s:34:"Luminous vivid orange to vivid red";s:8:"gradient";s:64:"linear-gradient(135deg,rgba(255,105,0,1) 0%,rgb(207,46,46) 100%)";s:4:"slug";s:34:"luminous-vivid-orange-to-vivid-red";}i:4;a:3:{s:4:"name";s:35:"Very light gray to cyan bluish gray";s:8:"gradient";s:65:"linear-gradient(135deg,rgb(238,238,238) 0%,rgb(169,184,195) 100%)";s:4:"slug";s:35:"very-light-gray-to-cyan-bluish-gray";}i:5;a:3:{s:4:"name";s:21:"Cool to warm spectrum";s:8:"gradient";s:144:"linear-gradient(135deg,rgb(74,234,220) 0%,rgb(151,120,209) 20%,rgb(207,42,186) 40%,rgb(238,44,130) 60%,rgb(251,105,98) 80%,rgb(254,248,76) 100%)";s:4:"slug";s:21:"cool-to-warm-spectrum";}i:6;a:3:{s:4:"name";s:18:"Blush light purple";s:8:"gradient";s:65:"linear-gradient(135deg,rgb(255,206,236) 0%,rgb(152,150,240) 100%)";s:4:"slug";s:18:"blush-light-purple";}i:7;a:3:{s:4:"name";s:14:"Blush bordeaux";s:8:"gradient";s:81:"linear-gradient(135deg,rgb(254,205,165) 0%,rgb(254,45,45) 50%,rgb(107,0,62) 100%)";s:4:"slug";s:14:"blush-bordeaux";}i:8;a:3:{s:4:"name";s:13:"Luminous dusk";s:8:"gradient";s:83:"linear-gradient(135deg,rgb(255,203,112) 0%,rgb(199,81,192) 50%,rgb(65,88,208) 100%)";s:4:"slug";s:13:"luminous-dusk";}i:9;a:3:{s:4:"name";s:10:"Pale ocean";s:8:"gradient";s:85:"linear-gradient(135deg,rgb(255,245,203) 0%,rgb(182,227,212) 50%,rgb(51,167,181) 100%)";s:4:"slug";s:10:"pale-ocean";}i:10;a:3:{s:4:"name";s:14:"Electric grass";s:8:"gradient";s:65:"linear-gradient(135deg,rgb(202,248,128) 0%,rgb(113,206,126) 100%)";s:4:"slug";s:14:"electric-grass";}i:11;a:3:{s:4:"name";s:8:"Midnight";s:8:"gradient";s:60:"linear-gradient(135deg,rgb(2,3,129) 0%,rgb(40,116,252) 100%)";s:4:"slug";s:8:"midnight";}}}s:4:"link";b:0;s:7:"palette";a:1:{s:7:"default";a:12:{i:0;a:3:{s:4:"name";s:5:"Black";s:4:"slug";s:5:"black";s:5:"color";s:7:"#000000";}i:1;a:3:{s:4:"name";s:16:"Cyan bluish gray";s:4:"slug";s:16:"cyan-bluish-gray";s:5:"color";s:7:"#abb8c3";}i:2;a:3:{s:4:"name";s:5:"White";s:4:"slug";s:5:"white";s:5:"color";s:7:"#ffffff";}i:3;a:3:{s:4:"name";s:9:"Pale pink";s:4:"slug";s:9:"pale-pink";s:5:"color";s:7:"#f78da7";}i:4;a:3:{s:4:"name";s:9:"Vivid red";s:4:"slug";s:9:"vivid-red";s:5:"color";s:7:"#cf2e2e";}i:5;a:3:{s:4:"name";s:21:"Luminous vivid orange";s:4:"slug";s:21:"luminous-vivid-orange";s:5:"color";s:7:"#ff6900";}i:6;a:3:{s:4:"name";s:20:"Luminous vivid amber";s:4:"slug";s:20:"luminous-vivid-amber";s:5:"color";s:7:"#fcb900";}i:7;a:3:{s:4:"name";s:16:"Light green cyan";s:4:"slug";s:16:"light-green-cyan";s:5:"color";s:7:"#7bdcb5";}i:8;a:3:{s:4:"name";s:16:"Vivid green cyan";s:4:"slug";s:16:"vivid-green-cyan";s:5:"color";s:7:"#00d084";}i:9;a:3:{s:4:"name";s:14:"Pale cyan blue";s:4:"slug";s:14:"pale-cyan-blue";s:5:"color";s:7:"#8ed1fc";}i:10;a:3:{s:4:"name";s:15:"Vivid cyan blue";s:4:"slug";s:15:"vivid-cyan-blue";s:5:"color";s:7:"#0693e3";}i:11;a:3:{s:4:"name";s:12:"Vivid purple";s:4:"slug";s:12:"vivid-purple";s:5:"color";s:7:"#9b51e0";}}}s:4:"text";b:1;}s:6:"layout";a:1:{s:11:"definitions";a:3:{s:7:"default";a:5:{s:4:"name";s:7:"default";s:4:"slug";s:4:"flow";s:9:"className";s:14:"is-layout-flow";s:10:"baseStyles";a:3:{i:0;a:2:{s:8:"selector";s:13:" > .alignleft";s:5:"rules";a:3:{s:5:"float";s:4:"left";s:19:"margin-inline-start";s:1:"0";s:17:"margin-inline-end";s:3:"2em";}}i:1;a:2:{s:8:"selector";s:14:" > .alignright";s:5:"rules";a:3:{s:5:"float";s:5:"right";s:19:"margin-inline-start";s:3:"2em";s:17:"margin-inline-end";s:1:"0";}}i:2;a:2:{s:8:"selector";s:15:" > .aligncenter";s:5:"rules";a:2:{s:11:"margin-left";s:15:"auto !important";s:12:"margin-right";s:15:"auto !important";}}}s:13:"spacingStyles";a:2:{i:0;a:2:{s:8:"selector";s:4:" > *";s:5:"rules";a:2:{s:18:"margin-block-start";s:1:"0";s:16:"margin-block-end";s:1:"0";}}i:1;a:2:{s:8:"selector";s:8:" > * + *";s:5:"rules";a:2:{s:18:"margin-block-start";N;s:16:"margin-block-end";s:1:"0";}}}}s:11:"constrained";a:5:{s:4:"name";s:11:"constrained";s:4:"slug";s:11:"constrained";s:9:"className";s:21:"is-layout-constrained";s:10:"baseStyles";a:5:{i:0;a:2:{s:8:"selector";s:13:" > .alignleft";s:5:"rules";a:3:{s:5:"float";s:4:"left";s:19:"margin-inline-start";s:1:"0";s:17:"margin-inline-end";s:3:"2em";}}i:1;a:2:{s:8:"selector";s:14:" > .alignright";s:5:"rules";a:3:{s:5:"float";s:5:"right";s:19:"margin-inline-start";s:3:"2em";s:17:"margin-inline-end";s:1:"0";}}i:2;a:2:{s:8:"selector";s:15:" > .aligncenter";s:5:"rules";a:2:{s:11:"margin-left";s:15:"auto !important";s:12:"margin-right";s:15:"auto !important";}}i:3;a:2:{s:8:"selector";s:60:" > :where(:not(.alignleft):not(.alignright):not(.alignfull))";s:5:"rules";a:3:{s:9:"max-width";s:38:"var(--wp--style--global--content-size)";s:11:"margin-left";s:15:"auto !important";s:12:"margin-right";s:15:"auto !important";}}i:4;a:2:{s:8:"selector";s:13:" > .alignwide";s:5:"rules";a:1:{s:9:"max-width";s:35:"var(--wp--style--global--wide-size)";}}}s:13:"spacingStyles";a:2:{i:0;a:2:{s:8:"selector";s:4:" > *";s:5:"rules";a:2:{s:18:"margin-block-start";s:1:"0";s:16:"margin-block-end";s:1:"0";}}i:1;a:2:{s:8:"selector";s:8:" > * + *";s:5:"rules";a:2:{s:18:"margin-block-start";N;s:16:"margin-block-end";s:1:"0";}}}}s:4:"flex";a:6:{s:4:"name";s:4:"flex";s:4:"slug";s:4:"flex";s:9:"className";s:14:"is-layout-flex";s:11:"displayMode";s:4:"flex";s:10:"baseStyles";a:2:{i:0;a:2:{s:8:"selector";s:0:"";s:5:"rules";a:2:{s:9:"flex-wrap";s:4:"wrap";s:11:"align-items";s:6:"center";}}i:1;a:2:{s:8:"selector";s:4:" > *";s:5:"rules";a:1:{s:6:"margin";s:1:"0";}}}s:13:"spacingStyles";a:1:{i:0;a:2:{s:8:"selector";s:0:"";s:5:"rules";a:1:{s:3:"gap";N;}}}}}}s:6:"shadow";a:2:{s:14:"defaultPresets";b:1;s:7:"presets";a:1:{s:7:"default";a:5:{i:0;a:3:{s:4:"name";s:7:"Natural";s:4:"slug";s:7:"natural";s:6:"shadow";s:30:"6px 6px 9px rgba(0, 0, 0, 0.2)";}i:1;a:3:{s:4:"name";s:4:"Deep";s:4:"slug";s:4:"deep";s:6:"shadow";s:33:"12px 12px 50px rgba(0, 0, 0, 0.4)";}i:2;a:3:{s:4:"name";s:5:"Sharp";s:4:"slug";s:5:"sharp";s:6:"shadow";s:30:"6px 6px 0px rgba(0, 0, 0, 0.2)";}i:3;a:3:{s:4:"name";s:8:"Outlined";s:4:"slug";s:8:"outlined";s:6:"shadow";s:65:"6px 6px 0px -3px rgba(255, 255, 255, 1), 6px 6px rgba(0, 0, 0, 1)";}i:4;a:3:{s:4:"name";s:5:"Crisp";s:4:"slug";s:5:"crisp";s:6:"shadow";s:28:"6px 6px 0px rgba(0, 0, 0, 1)";}}}}s:7:"spacing";a:6:{s:8:"blockGap";N;s:6:"margin";b:0;s:7:"padding";b:0;s:17:"customSpacingSize";b:1;s:5:"units";a:6:{i:0;s:2:"px";i:1;s:2:"em";i:2;s:3:"rem";i:3;s:2:"vh";i:4;s:2:"vw";i:5;s:1:"%";}s:12:"spacingScale";a:5:{s:8:"operator";s:1:"*";s:9:"increment";d:1.5;s:5:"steps";i:7;s:10:"mediumStep";d:1.5;s:4:"unit";s:3:"rem";}}s:10:"typography";a:9:{s:14:"customFontSize";b:1;s:7:"dropCap";b:1;s:9:"fontSizes";a:1:{s:7:"default";a:4:{i:0;a:3:{s:4:"name";s:5:"Small";s:4:"slug";s:5:"small";s:4:"size";s:4:"13px";}i:1;a:3:{s:4:"name";s:6:"Medium";s:4:"slug";s:6:"medium";s:4:"size";s:4:"20px";}i:2;a:3:{s:4:"name";s:5:"Large";s:4:"slug";s:5:"large";s:4:"size";s:4:"36px";}i:3;a:3:{s:4:"name";s:11:"Extra Large";s:4:"slug";s:7:"x-large";s:4:"size";s:4:"42px";}}}s:9:"fontStyle";b:1;s:10:"fontWeight";b:1;s:13:"letterSpacing";b:1;s:10:"lineHeight";b:0;s:14:"textDecoration";b:1;s:13:"textTransform";b:1;}s:6:"blocks";a:2:{s:11:"core/button";a:1:{s:6:"border";a:1:{s:6:"radius";b:1;}}s:14:"core/pullquote";a:1:{s:6:"border";a:4:{s:5:"color";b:1;s:6:"radius";b:1;s:5:"style";b:1;s:5:"width";b:1;}}}}s:6:"styles";a:2:{s:8:"elements";a:2:{s:6:"button";a:4:{s:5:"color";a:2:{s:4:"text";s:4:"#fff";s:10:"background";s:7:"#32373c";}s:7:"spacing";a:1:{s:7:"padding";s:39:"calc(0.667em + 2px) calc(1.333em + 2px)";}s:10:"typography";a:4:{s:8:"fontSize";s:7:"inherit";s:10:"fontFamily";s:7:"inherit";s:10:"lineHeight";s:7:"inherit";s:14:"textDecoration";s:4:"none";}s:6:"border";a:1:{s:5:"width";s:1:"0";}}s:4:"link";a:1:{s:10:"typography";a:1:{s:14:"textDecoration";s:9:"underline";}}}s:7:"spacing";a:2:{s:8:"blockGap";s:4:"24px";s:7:"padding";a:4:{s:3:"top";s:3:"0px";s:5:"right";s:3:"0px";s:6:"bottom";s:3:"0px";s:4:"left";s:3:"0px";}}}}';
+	$data = unserialize($serial);
+	//$data['settings']['color']['link']
+	return '<pre>'.var_export($data['settings']['color'],true).'</pre>';
+}
+
+function rsvpmail_wp_theme_json_data ($json) {
+	global $post;
+	if(empty($post) || empty($post->post_type) || ('rsvpemail' != $post->post_type))
+		return $json;
+	return new WP_Theme_JSON_Data();
+	/* potential approach to getting customizations into editor
+	$data = array('version'=>2,'settings'=>array('colors'=>array(
+		'link' => array('name' => 'Vivid cyan blue',
+		'slug' => 'vivid-cyan-blue',
+		'color' => '#0693e3',))
+	));
+	return new WP_Theme_JSON_Data($data,'user');
+	*/
+}
+add_filter('wp_theme_json_data_user','rsvpmail_wp_theme_json_data');
+add_filter('wp_theme_json_data_theme','rsvpmail_wp_theme_json_data');
 
 function rsvpmailer_gutenberg_editor_css()
 {
 global $post;
-if('rsvpemail' != $post->post_type)
+if(!is_rsvpemail())
 	return;
+wp_deregister_style('wp-reset-editor-styles');
+wp_dequeue_style( 'global-styles' );
+global $wp_styles;
+//add back core styles
+wp_default_styles($wp_styles);
   $css = rsvpmaker_get_style_substitutions_file();
   $version = time();
-  wp_enqueue_style('rsvpmailer-editor-css', $css, [], $version);
+  wp_enqueue_style('rsvpmailer-editor-css', $css, [], get_rsvpversion());
 }
-add_action('enqueue_block_editor_assets', 'rsvpmailer_gutenberg_editor_css',999);
-
-add_shortcode('rsvpmaker_get_style_substitutions_file_test','rsvpmaker_get_style_substitutions_file_test');
-function rsvpmaker_get_style_substitutions_file_test() {
-	$output = '<pre>';
-	$output .= rsvpmaker_get_style_substitutions_file();
-	$output .= '</pre>';
-	return $output;
-}
+add_action('enqueue_block_editor_assets', 'rsvpmailer_gutenberg_editor_css',1);
 
 function rsvpmaker_get_style_substitutions() {
 	global $style_sub;
@@ -4337,7 +4428,8 @@ function rsvpmaker_get_style_substitutions() {
 						$colors[$index] = $color;
 					}
 			}
-			$theme_colors = rsvpmail_filter_style_json();
+			$theme_style = rsvpmail_filter_style_json();
+			$theme_colors = $theme_style['colors'];
 			if(!empty($theme_colors)) {
 				foreach($theme_colors as $index => $value) {
 					$colors[$index] = $value;
@@ -4345,6 +4437,7 @@ function rsvpmaker_get_style_substitutions() {
 			}
 
 			$style_sub = array(
+				'has-text-align-center'=>'text-align: center',
 				'aligncenter'=>'text-align: center',
 				'alignright'=>'float: right; padding-left: 10px; margin-left: 10px;',
 				'alignleft'=>'float: left; padding-right:10px; margin-right: 10px;',
@@ -4352,18 +4445,30 @@ function rsvpmaker_get_style_substitutions() {
 				'wp-block-media-text' => 'direction: ltr;display: grid;grid-template-columns: 50% 1fr;grid-template-rows: auto;grid-column: 1;grid-row: 1;margin: 0;align-self: center;',
 				'wp-block-media-text__media'=>'grid-column: 1;grid-row: 1;margin: 0;align-self: center;', 
 				'wp-block-media-text__content'=>'direction: ltr;grid-column: 2;grid-row: 1;padding: 0 8%;align-self:center;word-break: break-word;',
-				'wp-block-button__link' => 'transition: background 150ms ease-in-out;border: none;font-size: 0.88889em; font-family:-apple-system,BlinkMacSystemFont,sans-serif;line-height: 1.2;box-sizing: border-box;font-weight: bold;text-decoration: none;padding: 0.76rem 1rem;outline: none; background-color: #0073aa; color: #fff; border-radius: 5px;',
+				'wp-block-button__link' => 'transition: background 150ms ease-in-out;border: none;font-size: 0.88889em; font-family:-apple-system,BlinkMacSystemFont,sans-serif;line-height: 1.2;box-sizing: border-box;font-weight: bold;text-decoration: none;padding: 0.76rem 1rem !important;outline: none; background-color: #0073aa; color: #fff !important; border-radius: 5px;',
 				'wp-block-button' => 'display: inline-block; margin: 1em;',
 				'has-large-font-size' => 'font-size: large;',
 				'has-huge-font-size' => 'font-size: xx-large;',
 				'has-small-font-size' => 'font-size: small;',
 				'wp-block-pullquote' => 'font-size: xx-large;text-align:center; font-style: normal;',
 				'wp-block-columns' => 'display: block',
+				'wp-block-post-template' => 'list-style-type: none',
+				'columns-2' => 'display: grid; grid-template-columns: 45% 45%; column-gap: 5%;',
+				'columns-3' => 'display: grid; grid-template-columns: 30% 30% 30%; column-gap: 5%;',
+				/*
+				'wp-block-cover' => 'align-items: center;background-position: 50%;box-sizing: border-box;display: flex;justify-content: center;min-height: 430px;overflow: hidden;overflow: clip;padding: 1em;position: relative;',
+				'wp-block-cover__inner-container' => 'color: inherit;width: 100%;z-index: 1',
+				*/
 			);			
 		foreach($colors as $index => $color)
 			{
 				$style_sub['has-'.$index.'-color'] = 'color:'.$color;
 				$style_sub['has-'.$index.'-background-color'] = 'padding: 5px 30px 5px 30px;background-color:'.$color;
+			}
+			if(!empty($theme_style['gradients']))
+			foreach($theme_style['gradients'] as $index => $gradient)
+			{
+				$style_sub['has-'.$index.'-gradient-background'] = 'padding: 5px 30px 5px 30px;background-image:'.$gradient;
 			}
 
 			$custom_style_array = get_rsvpmail_custom_style_array();
@@ -4380,8 +4485,6 @@ function rsvpmaker_get_style_substitutions() {
 	return $style_sub;
 }
 
-
-
 function rsvpmaker_css_to_array($css) {
 	$custom_styles = array();
     $css = strtolower(str_replace("\n",'',$css));
@@ -4396,13 +4499,21 @@ function rsvpmaker_css_to_array($css) {
 }
 
 function rsvpmaker_filter_style_substititions ($classarray) {
+	global $counter;
+	if(!$counter)
+		$counter = 1;
+	else
+		$counter ++;
+	
 	$style_sub = rsvpmaker_get_style_substitutions();
 	$classes = explode(' ',$classarray[1]);
+	
 	$style = '';
 	$tag = $classarray[0];
 	foreach($classes as $class) {
-		if(!empty($style_sub[$class]))
+		if(!empty($style_sub[$class])) {
 			$style .= $style_sub[$class].'; ';
+		}
 	}
 	if( strpos($tag,'style=') )
 		$tag = str_replace('style="','style="'.$style,$tag);
@@ -4411,6 +4522,18 @@ function rsvpmaker_filter_style_substititions ($classarray) {
 		$tag = str_replace('>'," style=\"$style\">", $tag);
 	}
 	return $tag;
+}
+
+add_shortcode('json_explorer','json_explorer');
+
+function json_explorer() {
+	$theme_style = rsvpmail_filter_style_json();
+	$theme_colors = $theme_style['colors'];
+	$json = new WP_Theme_JSON_Resolver();
+	$jsondata = (array) $json->get_merged_data('theme');
+	$p = array_pop($jsondata);
+
+	return '<h2>Computed</h2><pre>'.var_export(rsvpmail_filter_style_json(),true).'</pre><h2>Test</h2><pre>'.var_export($p['settings']['color']['gradients']['default'],true).'</pre>';
 }
 
 function rsvpmail_filter_style_json() {
@@ -4426,23 +4549,43 @@ function rsvpmail_filter_style_json() {
 	else {
 		$theme = array();
 	}
+	$theme_style = array('colors' => array(), 'gradients' => array());
 	foreach($palette as $index => $item) {
 		if(isset($item['slug'])) {
-			$theme_colors[$item['slug']] = $item['color'];
+			$theme_style['colors'][$item['slug']] = $item['color'];
 		}
 	}
 	foreach($theme as $index => $item) {
 		if(isset($item['slug']))
-			$theme_colors[$item['slug']] = $item['color'];
+			$theme_style['colors'][$item['slug']] = $item['color'];
 	}
-	return $theme_colors;
+	if(isset($p['gradients']['default']))
+	foreach($p['gradients']['default'] as $item)
+		$theme_style['gradients'][$item['slug']] = $item['gradient'];
+	if(isset($p['gradients']['theme']))
+		foreach($p['gradients']['theme'] as $item)
+			$theme_style['gradients'][$item['slug']] = $item['gradient'];
+	
+	return $theme_style;
 }
 
 function rsvpmail_filter_style($content) {
 	$content = preg_replace('/<style.+<\/style>/is','',$content);
+	$content = preg_replace('/<span class="screen-reader-text"[^<]+<\/span>/is','',$content);
 	$content = preg_replace('/width="[^"]+"/','',$content);
-	$content = preg_replace('/height="[^"]+"/','',$content);
-	$content = str_replace('<img ','<img style="object-fit: contain; max-width: 100%; max-height: 100%;"',$content);
+	$content = preg_replace('/height="[^"]+"/','',$content);	
+	$content = preg_replace_callback('/<img ([^>]+)\/>/',function ($match) {
+		if(strpos($match[1],'style=')) {
+			//if(!strpos($match[1],'object-fit'))
+				$match[1] = str_replace('style="','style="object-fit: contain; max-width: 100%;',$match[1]);
+				$match[1] = str_replace('cover','contain',$match[1]);
+		} 
+		else {
+			$match[1] .= ' style="object-fit: contain; max-width: 100%; max-height: 100%;"';
+		}
+		return '<img '.$match[1].' />';
+	},
+	$content);
 	$content = str_replace('<figcaption','<figcaption style="text-align: center; font-style: italic;" ',$content);
 	$content = str_replace('<table','<table style="width: 100%;" ',$content);
 	$content = str_replace('<td','<td style="border: thin solid #000;" ',$content);
@@ -4534,10 +4677,12 @@ function get_rsvpmailer_default_block_template($edit = false) {
 		$post = get_post($post_id);
 		if($post)
 			$content = $post->post_content;
-		else
+		else {
 			$content = 0;
+		}
 	}
-	elseif(empty($content)) {
+	//if not set or failed to retrieve
+	if(empty($content)) {
 		$content = '<!-- wp:rsvpmaker/emailbody -->
 		<div style="background-color:#efefef;color:#000;padding:5px" class="wp-block-rsvpmaker-emailbody">
 		<!-- wp:paragraph -->
@@ -4563,19 +4708,19 @@ function get_rsvpmailer_default_block_template($edit = false) {
 		<!-- /wp:paragraph --></div>
 		<!-- /wp:rsvpmaker/emailcontent --></div>
 		<!-- /wp:rsvpmaker/emailbody -->';
-		$post['post_title'] = 'Default Email Template';
-		$post['post_type'] = 'rsvpemail';
-		$post['post_status'] = 'publish';
-		$post['post_content'] = $content;
-		$post_id = wp_insert_post($post);
+		$new['post_title'] = 'Default Email Template';
+		$new['post_type'] = 'rsvpemail';
+		$new['post_status'] = 'publish';
+		$new['post_content'] = $content;
+		$post_id = wp_insert_post($new);
 		update_option('rsvpmailer_default_block_template', $post_id);
 	}
 	else {
-		$post['post_title'] = 'Default Email Template';
-		$post['post_type'] = 'rsvpemail';
-		$post['post_status'] = 'publish';
-		$post['post_content'] = $content;
-		$post_id = wp_insert_post($post);
+		$new['post_title'] = 'Default Email Template';
+		$new['post_type'] = 'rsvpemail';
+		$new['post_status'] = 'publish';
+		$new['post_content'] = $content;
+		$post_id = wp_insert_post($new);
 		update_option('rsvpmailer_default_block_template', $post_id);
 	}
 	if($edit)
@@ -4715,9 +4860,9 @@ function get_rsvpmaker_email_segment($segment, $active = true) {
 	$table = rsvpmaker_guest_list_table();
 	$table_meta = $table.'_meta';
 	if($active)
-		$sql = "SELECT *, email as user_email, meta_value as segment FROM $table LEFT JOIN $table_meta ON `$table`.id = `$table_meta`.guest_id WHERE active=1 AND meta_value='$segment' ORDER BY last_name, first_name";
+		$sql = "SELECT $table.*, email as user_email, meta_value as segment, $table_meta.id as segment_id FROM $table LEFT JOIN $table_meta ON `$table`.id = `$table_meta`.guest_id WHERE active=1 AND meta_value='$segment' ORDER BY last_name, first_name";
 	else
-		$sql = "SELECT *, email as user_email, meta_value as segment FROM $table LEFT JOIN $table_meta ON `$table`.id = `$table_meta`.guest_id WHERE meta_value='$segment' ORDER BY last_name, first_name";
+		$sql = "SELECT $table.*, email as user_email, meta_value as segment, $table_meta.id as segment_id FROM $table LEFT JOIN $table_meta ON `$table`.id = `$table_meta`.guest_id WHERE meta_value='$segment' ORDER BY last_name, first_name";
 	return $wpdb->get_results($sql);
 }
 
@@ -4753,22 +4898,22 @@ function rsvpmaker_guest_list_add($email, $first_name = '', $last_name='', $segm
 		$active = $confirmed = $row->active;
 	}
 
+	$values = array('email'=>$email,'first_name'=>$first_name,'last_name'=>$last_name,'active'=>$active);
 	if($id) 
 	{
-		$sql = $wpdb->prepare("UPDATE $table SET email=%s, first_name=%s, last_name=%s, active=%d WHERE id=%d ",$email,$first_name,$last_name,$active, $id);
-		$result = $wpdb->query($sql);
+		$wpdb->update($table,$values,array('id'=>$id));
 	}
 	else {
-		$sql = $wpdb->prepare("INSERT INTO $table SET email=%s, first_name=%s, last_name=%s, active=%d ",$email,$first_name,$last_name,$active);
-		$result = $wpdb->query($sql);
+		$wpdb->insert($table,$values);
 		$id = $wpdb->insert_id;
 	}
 	if($id && !empty($segment)) {
 		$sql = $wpdb->prepare("SELECT * from ".$table."_meta WHERE guest_id=%d AND meta_key='segment' AND meta_value=%s",$id,$segment);
 		$row = $wpdb->get_row($sql);
 		if(!$row) {
-			$sql = "insert into ".$table."_meta SET guest_id='$id', meta_key='segment', meta_value='$segment' ";
-			$wpdb->query($sql);	
+			$add = array('guest_id'=>$id,'meta_key'=>'segment','meta_value'=>$segment);
+			$wpdb->show_errors();
+			$wpdb->insert($table.'_meta',$add);
 		}
 	}
 
@@ -4865,7 +5010,7 @@ function rsvpmaker_guest_list() {
 		$segment = '';
 		if(isset($_POST['newsegment'])) {
 			$segment = sanitize_text_field($_POST['newsegment']);
-			$segmentindex = preg_replace('[^a-z0-9]','_',strtolower($segment));
+			$segmentindex = preg_replace('/[^a-z0-9]/',' ',trim(strtolower($segment)));
 			$segmentindex = trim($segmentindex);
 			if(!empty($segmentindex)) {
 				$segments[$segmentindex] = $segment;
@@ -4888,6 +5033,7 @@ function rsvpmaker_guest_list() {
 			}
 		}
 
+
 		if(isset($_POST['add_to_segment']) && !empty($_POST['segment'])) {
 			$segment = sanitize_text_field($_POST['segment']);
 			foreach($_POST['add_to_segment'] as $id) {
@@ -4895,6 +5041,15 @@ function rsvpmaker_guest_list() {
 				rsvpmaker_add_contact_segment(intval($id), $segment);
 			}
 		}
+
+		if(isset($_POST['unsegment'])) {
+			$metatable = $table.'_meta';
+			foreach($_POST['unsegment'] as $id => $segment) {
+				$sql = $wpdb->prepare("delete from $metatable where guest_id=%d AND meta_key='segment' AND meta_value=%s",$id,$segment);
+				$wpdb->query($sql);
+			}
+		}
+
 
 		if(isset($_POST['mailpoet'])) {
 			$segment = sanitize_text_field($_POST['segment']);
@@ -4926,7 +5081,7 @@ function rsvpmaker_guest_list() {
 			$mail['fromname'] = get_option('blogname');
 			$mail['subject'] = 'Please confirm your subscription to the email list for '.$mail['fromname'];
 			foreach($_POST['resend'] as $id) {
-				$sql = "select email from $table where id = $id";
+				$sql = "select email from $table where id = ".intval($id);
 				$mail['to'] = $wpdb->get_var($sql);
 				$confirm = site_url('?rsvpmail_subscribe='.$mail['to']);
 				$mail['html'] = "<p>We have your email list signup on file but need confirmation before we can add you to our active list.</p>";
@@ -4956,7 +5111,8 @@ function rsvpmaker_guest_list() {
 	if(isset($_GET['edit'])) {
 		$row = $wpdb->get_row("select * from $table where id=".intval($_GET['edit']));
 		printf('<form method="post" action="%s">',admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_guest_list'));
-		printf('<p>%s: Email <input type="text" name="edit_email" value="%s"> First Name <input type="text" name="first_name" value="%s"> Last Name <input type="text" name="last_name" value="%s"><input type="hidden" name="id" value="%d"> </p>',__('Edit','rsvpmaker'),$row->email,$row->first_name,$row->last_name,$row->id);
+		//patchstack fix
+		printf('<div>Email</div><div><input type="text" name="edit_email" value="%s"> ></div><div>First Name</div><div><input type="text" name="first_name" value="%s"></div><div>Last Name</div><div><input type="text" name="last_name" value="%s"></div><input type="hidden" name="id" value="%d"> </p>',__('Edit','rsvpmaker'),esc_attr($row->email),esc_attr($row->first_name),esc_attr($row->last_name),$row->id);
 		submit_button('Update');
 		rsvpmaker_nonce();
 		echo '</form>';	
@@ -4999,11 +5155,25 @@ function rsvpmaker_guest_list() {
 		$search = (isset($_GET['s'])) ? sanitize_text_field($_GET['s']) : '';
 		if(isset($_GET['unconfirmed']))
 			$list = $wpdb->get_results("SELECT * from $table WHERE active=0");
+		elseif(isset($_GET['segment_list'])) {
+			$segment_list = sanitize_text_field($_GET['segment_list']);
+			$list = get_rsvpmaker_email_segment($segment_list);
+		}
 		else
 			$list = get_rsvpmaker_guest_list($start, 500, 0, $search);
 		printf('<form method="get" action="%s"><input type="hidden" name="post_type" value="rsvpemail"><input type="hidden" name="page" value="rsvpmaker_guest_list"><input type="text" name="s"><button>Search</button> or <a href="%s&unconfirmed=1">show unconfirmed</a></form>',admin_url('edit.php'),admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_guest_list'));
 		$nextprev = rsvpmaker_guestlist_nextprev($start);
-		echo "<p>$nextprev</p>";
+		echo "<p>$nextprev";
+		if($segments) {
+			echo '<br />View / Edit Segments: ';
+			$seg = [];
+			foreach($segments as $key => $segment)
+				$seg[] = sprintf('<a href="%s">%s</a>',admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_guest_list&segment_list='.$key),$segment);
+			if(isset($_GET['segment_list']))
+				$seg[] = sprintf('<a href="%s">%s</a>',admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_guest_list'),'All');
+			echo implode(' | ',$seg);
+		}
+		echo '</p>';
 		if(empty($list))
 			echo '<p>Empty</p>';
 		else {
@@ -5016,7 +5186,11 @@ function rsvpmaker_guest_list() {
 				$prompt = rsvpmail_is_problem($item->email) ? '<br><strong>Unsubscribed or Error</strong>' : '';
 				if(empty($prompt))
 					$prompt = ($item->active) ? '' : '<br><strong>Not confirmed.</strong> <input type="checkbox" name="resend[]" value="'.$item->id.'"> Resend confirmation prompt? <button>Submit</button>';
-				printf('<tr><td><input type="checkbox" name="delete[]" value="%s"> <a href="%s">Edit</a></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><input type="checkbox" name="add_to_segment[]" value="%s"></td></tr>',$item->id,admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_guest_list&edit='.$item->id),$item->email.$prompt,$item->first_name, $item->last_name, $item->segment,$item->id);
+				$segment_remove = '';
+				if($segment_list && strpos($item->segment,$segment_list) !== false) {
+					$segment_remove = sprintf('<br><input type="checkbox" name="unsegment[%d]" value="%s" /> Remove from %s',$item->id,$segment_list,$segment_list);
+				}
+				printf('<tr><td><input type="checkbox" name="delete[]" value="%s"> <a href="%s">Edit</a></td><td>%s</td><td>%s</td><td>%s</td><td>%s%s</td><td><input type="checkbox" name="add_to_segment[]" value="%s"></td></tr>',$item->id,admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_guest_list&edit='.$item->id),$item->email.$prompt,$item->first_name, $item->last_name, $item->segment,$segment_remove,$item->id);
 			}
 			echo '</table>';
 			rsvpmaker_nonce();
@@ -5056,6 +5230,7 @@ function rsvpmaker_email_textarea($segment = '') {
 
 function rsvpmaker_email_upload_to_array($segment = '') {
 	$csv_array  = array();
+
 	if ( ! empty( $_FILES['upload_file']['tmp_name'] ) ) {
 		$file = fopen( $_FILES['upload_file']['tmp_name'], 'r' );
 		if ( $file ) {
@@ -5068,6 +5243,7 @@ function rsvpmaker_email_upload_to_array($segment = '') {
 	}
 
 	if ( ! empty( $csv_array ) ) {
+		$segments = get_option('rsvpmail_segments');
 		foreach ( $csv_array as $linenumber => $cells ) {
 				$email = $cells[0];
 				if(rsvpmail_contains_email($email)) {
@@ -5075,6 +5251,14 @@ function rsvpmaker_email_upload_to_array($segment = '') {
 					$last_name = empty($cells[2]) ? '' : sanitize_text_field($cells[2]);
 					$active = (isset($cells[3])) ? intval($cells[3]) : 1;
 					$segment = (isset($cells[4])) ? sanitize_text_field($cells[4]) : '';
+					if($segment && empty($segments[$segment])) {//new segment or capitalized
+						$segment = preg_replace('/[^a-z0-9]/',' ',trim(strtolower($segment)));
+						if(empty($segments[$segment])) {
+							$segments[$segment] = ucwords($segment);
+							ksort($segments);
+							update_option('rsvpmail_segments',$segments);
+						}
+					}
 					rsvpmaker_guest_list_add($email, $first_name, $last_name,$segment,$active);
 				}
 		}
@@ -5085,26 +5269,21 @@ function rsvpmaker_email_to_name($to) {
 	$name = '';
 	global $wpdb;
 	$sql = "select display_name from $wpdb->users WHERE user_email LIKE '$to' ";
-	//rsvpmaker_debug_log($sql,'email to name');
 	$name .= $wpdb->get_var($sql);
 	if(!empty($name)) {
 		return $name;
 	}
 	$sql = "select * from ".$wpdb->prefix."rsvpmaker WHERE email LIKE '$to' ";
-	//rsvpmaker_debug_log($sql,'email to name');
 	$row = $wpdb->get_row($sql);
 	if(!empty($row->first) || !empty($row->last)) {
 		$name .= $row->first.' '.$row->last;
-		//rsvpmaker_debug_log($name,'email to name');
 		return $name;
 	}
 	$table = rsvpmaker_guest_list_table();
 	$sql = "select * from $table WHERE email LIKE '$to' ";
-	//rsvpmaker_debug_log($sql,'email to name');
 	$row = $wpdb->get_row($sql);
 	if(!empty($row->first_name) || !empty($row->last_name)) {
 		$name = $row->first_name.' '.$row->last_name;
-		//rsvpmaker_debug_log($name,'email to name');
 		return $name;
 	}
 	return $name;
@@ -5116,7 +5295,6 @@ function rsvpmaker_guest_email_welcome($email) {
 	if(!$welcome_id || !get_option('rsvpmaker_guest_list_active') || rsvpmaker_on_guest_email_list($email))
 		return;
 	$wpost = get_post($welcome_id);
-	//rsvpmaker_debug_log($post,'welcome_post');
 	if(!$wpost)
 		return;
 	$mail['to'] = $email;
@@ -5141,7 +5319,6 @@ function rsvpmaker_on_guest_email_list($email, $checkuserlist = true) {
 	}
 	$table = rsvpmaker_guest_list_table();
 	$sql = "select * from $table WHERE email LIKE '$email' ";
-	//rsvpmaker_debug_log($sql,'on guest list lookup');
 	return $wpdb->get_row($sql);
 }
 
@@ -5174,7 +5351,7 @@ if($thumburl)
 if(!strpos($excerpt,$permalink))
 {
 ?>
-<p class="email-read-more"><a href="<?php echo $permalink; ?>"><?php _e('Read More','rsvpmaker'); ?></a></p>
+<p class="email-read-more"><a href="<?php echo $permalink.'#more-'.$post->ID; ?>"><?php _e('Read More','rsvpmaker'); ?></a></p>
 <?php 
 }
 ?>
@@ -5249,29 +5426,11 @@ return ob_get_clean();
 function rsvpmaker_email_add_name($email,$name) {
 	if(empty($name) || strpos($email,'<')  || strpos($email,'"'))
 		return $email;
-	return "\"".addslashes($name)."\" <".$email.">";
+	return "\"". str_replace("&#039;","'",str_replace('"','\"',($name)))."\" <".$email.">";
 }
+
 function rsvpmaker_queue_post_type() {
 	register_post_status('rsvpmessage',array('label'=>'Group Message','internal'=>true,'show_in_admin_status_list'=>true,'show_in_admin_all_list'=>false));
-}
-function rsvpmail_post_excerpt($post, $pcount = 5) {
-	$content = $post->post_content;
-	$button_label = get_option('rsvpmail_button_label');
-	if(empty($button_label))
-		$button_label = __('Read More','rsvpmaker');
-	if(strpos($content,'<!-- wp:more -->')) {
-		$parts = explode('<!-- wp:more -->',$content);
-		$excerpt = $parts[0];
-	}
-	else {
-		$paragraphs = explode('<!-- wp:paragraph -->',$content);
-		$paragraphs = array_slice($paragraphs,0,$pcount);
-		$excerpt = implode('<!-- wp:paragraph -->',$paragraphs);
-	}
-	$excerpt .= sprintf('<!-- wp:paragraph -->
-<p><a href="%s" class="rsvpmail-read-more">%s</a></p>
-<!-- /wp:paragraph -->',get_permalink($post->ID),$button_label);
-	return $excerpt;
 }
 
 function rsvpmail_latest_post_promo($args = array()) {
@@ -5286,7 +5445,7 @@ function rsvpmail_latest_post_promo($args = array()) {
     $permalink = get_permalink($featured->ID);
     $new['post_title'] = $featured->post_title;
     $html = '<!-- wp:heading -->
-    <h2><a href="'.$permalink.'">'.$featured->post_title.'</a></h2>
+    <h2><a class="headline-link" href="'.$permalink.'">'.$featured->post_title.'</a></h2>
     <!-- /wp:heading -->
     '."\n";
     $html .= rsvpmail_post_excerpt($featured, intval($args['paragraphs']));
@@ -5308,12 +5467,14 @@ function rsvpmail_latest_post_promo($args = array()) {
     $parts = preg_split('/<\/div>\s+<!-- \/wp:rsvpmaker\/emailcontent -->/m',$rsvpmailer_default_block_template,2);
     if(!empty($parts[1]))
         $html = $parts[0].$html."</div>\n<!-- /wp:rsvpmaker/emailcontent -->".$parts[1];
-    $new['post_content'] = $html;
+	$html = rsvpmaker_email_html($html);
+	if(!empty($args['preview']))
+		return array('subject' => $featured->post_title,'html' => '<p>(Preview)</p>'.$html);
+	$new['post_content'] = $html;
     $new['post_type'] = 'rsvpemail';
     $new['post_status'] = 'publish';
 	$promo_id = wp_insert_post($new);
 	add_post_meta($featured->ID,'promo_email',$promo_id);
-	$html = rsvpmaker_email_html($html);
 	$schedule = '';
 	if(!empty($args['promo_type']) && 'auto' == $args['promo_type'])
 		{
@@ -5356,7 +5517,7 @@ function rsvpmailer_post_promo_cron() {
 	$promo_id = $wpdb->get_var("SELECT post_id FROM $wpdb->postmeta WHERE meta_key='pending_post_promo' ORDER BY post_id DESC ");
 	if($promo_id) {
 		$posthash = get_post_meta($promo_id,'rsvpmail_last_hash',true);
-		rsvpmailer_delayed_send($promo_id,0,$posthash);	
+		rsvpmailer_delayed_send($promo_id,0,$posthash,null,'pending_post_promo');	
 	}
 }
 
@@ -5393,6 +5554,7 @@ function rsvpmail_latest_posts_notification_setup() {
 		$args = array();
 		if(empty($args['additional_posts'])) $args['additional_posts'] = 4; 
 		if(empty($args['paragraphs'])) $args['paragraphs'] = 5;	
+		$args['preview'] = true;
 	}
 
 	$subject_html = rsvpmail_latest_post_promo($args);
@@ -5410,6 +5572,7 @@ function rsvpmail_latest_posts_notification_setup() {
 	<p><em>Excerpts will include the specified number of paragraphs or all the text up to the content up to the &lt;-- more --&gt; tag block, if included in the featured post.</em></p>
 	<p>Auto send time <input type="time" name="rsvpmaker_new_post_promos[time]" value="<?php if(isset($args['time'])) echo esc_attr($args['time']); else echo '09:00' ?>" > (interpreted as this time tomorrow if the time is past for today)</p> 
 	<?php
+
 	echo '<p>Send to: ';
 	$segment = (isset($args['segment'])) ? $args['segment'] : '';
 	rsvpmaker_email_segments_dropdown('rsvpmaker_new_post_promos[segment]',true,$segment);
@@ -5417,6 +5580,8 @@ function rsvpmail_latest_posts_notification_setup() {
 	rsvpmaker_nonce();
 	submit_button();
 	echo '</form>';
+	rsvpmailer_post_promo_summary();
+
 	echo "<h3>New post promo:".$subject_html['subject'].'</h3>'.$subject_html['html'];
 }
 
@@ -5437,7 +5602,7 @@ add_action( 'transition_post_status', 'rsvpmail_latest_posts_notification',10,3)
 
 function rsvpmail_replace_placeholders($content,$description='') {
 	$from_options = get_rsvpemail_from_settings();
-	$address = !empty($from_options['mailing_address']) ? $from_options['mailing_address'] : '<strong>NOT SET</strong>';
+	$address = !empty($from_options['mailing_address']) ? $from_options['mailing_address'] : '';
 	$company = !empty($from_options['company']) ? $from_options['company'] : get_bloginfo('name');
 	$content = str_replace('*|UNSUB|*',site_url('?rsvpmail_unsubscribe=*|EMAIL|*&rmail=1'),$content);
 	$content = str_replace('*|REWARDS|*','',$content);
@@ -5455,6 +5620,8 @@ function rsvpmaker_email_html ($post_or_html, $post_id = 0) {
 		$html = $post_or_html->post_content;
 		$post_id = $post_or_html->ID;
 	}
+	$html = preg_replace('/srcset="[^"]+"/m','test=""',$html);
+	$html = preg_replace('/sizes="[^"]+"/m','',$html);
 	if(is_array($post_or_html) && isset($post_or_html['post_content']))
 		$html = $post_or_html['post_content'];
 	if(is_string($post_or_html))
@@ -5469,7 +5636,7 @@ function rsvpmaker_email_html ($post_or_html, $post_id = 0) {
 	$html = str_replace('loading="lazy"','',$html);
 	$html = preg_replace('/<(figure|figcaption)/','<div',$html);
 	$html = preg_replace('/<\/(figure|figcaption)/','</div',$html);
-	$html = preg_replace('/<img [^>]+srcset[^>]+>/m','',$html);
+	//$html = preg_replace('/<img [^>]+srcset[^>]+>/m','',$html);
 	$html = preg_replace('/<img [^>]+data-lazy-src[^>]+>/m','',$html);
 	$html = preg_replace('/<\/{0,1}noscript>/','',$html);
 	$html = rsvpmail_replace_placeholders($html);
@@ -5678,7 +5845,7 @@ $rsvpmail_editors_note = get_rsvpmail_editors_note($atts);
 if($rsvpmail_editors_note) {
 	if(strpos($rsvpmail_editors_note->post_content,'<!-- wp:more -->')) {
 		$parts = explode('<!-- wp:more -->',$rsvpmail_editors_note->post_content);
-		$rsvpmail_editors_note->post_content = $parts[0]."\n\n".sprintf("<!-- wp:paragraph -->\n<p><a href=\"%s\">Read More</a></p>\n<!-- /wp:paragraph -->\n\n",get_permalink($rsvpmail_editors_note->ID));
+		$rsvpmail_editors_note->post_content = $parts[0]."\n\n".sprintf("<!-- wp:paragraph -->\n<p><a href=\"%s#more-%d\">Read More</a></p>\n<!-- /wp:paragraph -->\n\n",get_permalink($rsvpmail_editors_note->ID),$rsvpmail_editors_note->ID);
 	}
 return '<h1>'.$rsvpmail_editors_note->post_title."</h1>\n".rsvpmaker_email_html($rsvpmail_editors_note->post_content);
 }
@@ -5906,7 +6073,11 @@ function rsvpmail_replace_email_placeholder($html, $email) {
 }
 
 function rsvpmail_contains_email($email) {
-	return preg_match ("/\b[A-z0-9][\w.-]*@[A-z0-9][\w\-\.]+\.[A-z0-9]{2,6}\b/", $email, $match);
+	$test = preg_match ("/\b[A-z0-9][\w.-]*@[A-z0-9][\w\-\.]+\.[A-z0-9]{2,6}\b/", $email, $match);
+	if($test)
+		return $match[0];
+	else
+		return false;
 }
 
 add_shortcode('rsvpmail_archive','rsvpmail_archive');
@@ -5930,7 +6101,7 @@ return $output;
 
 function get_rsvpemail_from_settings() {
 	$from = get_option('rsvpemail_from_settings');
-	if(!empty($from['email']))
+	if(!empty($from))
 		return $from;
 	$chimp = get_option('chimp');
 	if(!empty($chimp['email-from']))
@@ -5970,19 +6141,203 @@ $options = get_rsvpemail_from_settings();
 </div>
 <h3 id="newsletter-from">Newsletter Addressing</h3>
 <p>
-<?php esc_html_e("These apply to any of the supported email distriution methods.",'rsvpmaker');?></p>			
+<?php
+if(isset($_POST['rsvpemail_from_settings']))
+{
+	$from_options = stripslashes_deep($_POST['rsvpemail_from_settings']);
+	update_option('rsvpemail_from_settings',$from_options); 
+}
+else
+	$from_options = get_rsvpemail_from_settings();
+esc_html_e("These apply to any of the supported email distriution methods.",'rsvpmaker');?></p>			
 <p><?php esc_html_e('Email or ReplyTo Address for Sender','rsvpmaker');?>:<br> 
-	<input type="text" name="rsvpemail_from_settings[email-from]" id="email-from" value="<?php if(isset($options["email-from"])) echo esc_attr($options["email-from"]); ?>" />
+	<input type="text" name="rsvpemail_from_settings[email-from]" id="email-from" value="<?php if(isset($from_options["email-from"])) echo esc_attr($from_options["email-from"]); ?>" />
 </p>
 <p><?php esc_html_e('Email Name','rsvpmaker');?>: <br>
-	<input type="text" name="rsvpemail_from_settings[email-name]" id="email-name" value="<?php if(isset($options["email-name"])) echo esc_attr($options["email-name"]); ?>" />
+	<input type="text" name="rsvpemail_from_settings[email-name]" id="email-name" value="<?php if(isset($from_options["email-name"])) echo esc_attr($from_options["email-name"]); ?>" />
 </p>
 <p><?php esc_html_e('Company','rsvpmaker');?>: <br>
-	<input type="text" name="rsvpemail_from_settings[company]" id="company" value="<?php if(isset($options["company"])) echo esc_attr($options["company"]); ?>" />
+	<input type="text" name="rsvpemail_from_settings[company]" id="company" value="<?php if(isset($from_options["company"])) echo esc_attr($from_options["company"]); ?>" />
 </p>
 <p><?php esc_html_e('Mailing Address','rsvpmaker');?>:<br> 
-	<input type="text" name="rsvpemail_from_settings[mailing_address]" id="mailing_address" value="<?php if(isset($options["mailing_address"])) echo esc_attr($options["mailing_address"]); ?>" />
+	<input type="text" name="rsvpemail_from_settings[mailing_address]" id="mailing_address" value="<?php if(isset($from_options["mailing_address"])) echo esc_attr($from_options["mailing_address"]); ?>" />
 	<br><em>Providing a physical mailing address is recommended for compliance with mailing list regulations.</em>
 </p>
 <?php
 }
+
+function YouTubeEmailFormat($youtubelink) {
+    $id = '1234';
+    preg_match('/(https:\/\/www.youtube.com\/watch\?v=|https:\/\/youtu.be\/)([^?&]+)/',$youtubelink,$match);
+    if(!empty($match[2]))
+        $id = $match[2];
+	$src = rsvpmail_youtube_preview_image($id);
+	if($src) //successfully created image
+		return '<figure class="wp-block-image aligncenter size-large is-resized"><a href="'.$youtubelink.'"><img src="'.$src.'" style="width:600px;" /></a></figure>';
+	else //placeholder - maybe still uploading?
+		return '<!-- wp:rsvpmaker/youtube-email {"youtubelink":"'.$youtubelink.'"} -->
+    <div><a href="'.$youtubelink.'" style="display:block;margin-left:auto;margin-right:auto;width:500px;height:283px;text-align:center;padding-top:150px;margin-bottom:-140px;background-size:contain;background-repeat:no-repeat;overflow:hidden;text-decoration:none;background-image:url(https://img.youtube.com/vi/'.$id.'/mqdefault.jpg)"><img class="youtube-email-icon" style="object-fit:contain;max-width:100%;max-height:100%;opacity:0.6" src="'.plugins_url('rsvpmaker/images/youtube-button-100px.png').'"/></a></div>
+    <!-- /wp:rsvpmaker/youtube-email -->';
+}
+
+function rsvpmail_youtube_preview_image($id) {
+	$post_id = 0;
+	$image = 'https://img.youtube.com/vi/'.$id.'/mqdefault.jpg';
+	require_once(ABSPATH . 'wp-admin/includes/media.php');
+    require_once(ABSPATH . 'wp-admin/includes/file.php');
+    require_once(ABSPATH . 'wp-admin/includes/image.php');
+    $attach_id = media_sideload_image($image, $post_id, 'youtube thumbnail for '.$image, 'id' );
+	$meta = wp_get_attachment_metadata($attach_id);
+	if(empty($meta['file']))
+		return '';
+	$src = imagecreatefrompng(plugin_dir_path( __FILE__ ) .'images/youtube-button-100px.png');
+	$up = wp_upload_dir();
+	$file = str_replace('\\','/',$up['basedir']).'/'.$meta['file'];
+	$dest = imagecreatefromjpeg($file);
+	$dest_width = imagesx($dest);
+	$dest_height = imagesy($dest);
+	$xpos = ($dest_width / 2) - 50;
+	$ypos = $dest_height / 2;
+	rsvpmaker_imagecopymerge_alpha($dest, $src, $xpos, $ypos, 0,0,100, 70, 80);
+	$meta['file'] = preg_replace('/mqdefaul.+\.jpg/','youtube-'.$id.'.png',$meta['file']);
+	$file = str_replace('\\','/',$up['basedir']).'/'.$meta['file'];
+	if(file_exists($file))
+		unlink($file);
+	imagepng($dest,$file);
+	$image_url = $up['baseurl'].'/'.$meta['file'];
+	wp_delete_attachment($attach_id,true);//delete temp file
+	return $image_url.'?t='.time();
+}
+
+function rsvpmaker_imagecopymerge_alpha($dst_im, $src_im, $dst_x, $dst_y, $src_x, $src_y, $src_w, $src_h, $pct){
+	$cut = imagecreatetruecolor($src_w, $src_h);
+	imagecopy($cut, $dst_im, 0, 0, $dst_x, $dst_y, $src_w, $src_h);
+	imagecopy($cut, $src_im, 0, 0, $src_x, $src_y, $src_w, $src_h);
+	imagecopymerge($dst_im, $cut, $dst_x, $dst_y, 0, 0, $src_w, $src_h, $pct);
+} 
+
+//todo - blocks to be inserted must be validated to avoid editor errors
+//add_action('admin_init','rsvpmail_patterns');
+function rsvpmail_patterns() {
+	global $post,$rsvp_options;
+	if(strpos($SERVER['REQUEST_URI'],'site-editor'))// || (empty($post->post_type) || 'rsvpemail' != $post->post_type))
+		return;
+		register_block_pattern_category(
+			'rsvpemail-content',
+			array( 'label' => __( 'Email', 'rsvpmaker' ) )
+		);
+		register_block_pattern(
+			'rsvpmaker/email-upcoming',
+			array(
+				'title'       => __( 'Upcoming Events', 'rsvpmaker' ),
+				'description' => __( 'Adds the RSVPMaker Event Listing', 'rsvpmaker' ),
+				'categories' => array('rsvpemail-content'),
+				'content'     => "<!-- wp:rsvpmaker/upcoming /-->",
+			)
+		);
+	$events = get_future_events();
+	foreach($events as $post) {
+		register_block_pattern(
+			'rsvpmaker/email-'.$post->ID,
+			array(
+				'title'       => $post->post_title.' '.$post->date,
+				'description' => __( 'Adds the RSVPMaker Event with Button', 'rsvpmaker' ),
+				'categories' => array('rsvpemail-content'),
+				'content'     => rsvpmail_post_format($post),
+			)
+		);
+	}
+	$posts = get_posts();
+	$headlines = '';
+	foreach($posts as $post) {
+		$headlines .= sprintf('<!-- wp:paragraph -->
+		<p><a href="%s">%s</a></p>
+		<!-- /wp:paragraph -->'."\n\n",get_permalink($post->ID),esc_html($post->post_title));
+		register_block_pattern(
+			'rsvpmaker/email-post'.$post->ID,
+			array(
+				'title'       => $post->post_title,
+				'description' => __( 'Adds the Blog Post', 'rsvpmaker' ),
+				'categories' => array('rsvpemail-content'),
+				'content'     => rsvpmail_post_format($post),
+			)
+		);
+	}
+	if(!empty($headlines)) {
+		$headlines = '<!-- wp:group {"layout":{"type":"constrained"}} -->
+		<div class="wp-block-group"><!-- wp:heading -->
+		<h2 class="wp-block-heading">From the Blog</h2>
+		<!-- /wp:heading -->'."\n\n".$headlines.'</div>
+		<!-- /wp:group -->'."\n\n";
+		register_block_pattern(
+			'rsvpmaker/email-blog-headlines',
+			array(
+				'title'       => 'Headlines from the blog',
+				'description' => __( 'Adds links to recent blog posts', 'rsvpmaker' ),
+				'categories' => array('rsvpemail-content'),
+				'content'     => $headlines,
+			)
+		);
+	}
+}
+
+function rsvpmail_post_excerpt($post, $pcount = 5) {
+	$content = $post->post_content;
+	if(strpos($content,'<!-- wp:more -->')) {
+		$parts = explode('<!-- wp:more -->',$content);
+		$excerpt = $parts[0];
+	}
+	else {
+		$paragraphs = explode('<!-- wp:paragraph -->',$content);
+		$paragraphs = array_slice($paragraphs,0,$pcount);
+		$excerpt = implode('<!-- wp:paragraph -->',$paragraphs);
+	}
+	$excerpt .= rsvpemail_readmore_button(get_permalink($post->ID),$post->ID);
+	return $excerpt;
+}
+
+function rsvpmail_post_format($epost) {
+	global $post, $rsvp_options, $email_context;
+	$backup = $post;
+	$post = $epost;
+	$email_context = true;
+
+	if(isset($_REQUEST['excerpt']) && 'rsvpmaker' != $epost->post_type)
+		$content = rsvpmail_post_excerpt($epost);
+	else {
+		$content = (strpos($epost->post_content,'wp4toastmasters/')) ? "\n\n".do_blocks($post->post_content)."\n\n" : $post->post_content;
+		$parts = preg_split('/<!--[wp:\s]*more/',$content);
+		if(!empty($parts[1])) {
+			$content = $parts[0]."\n\n".rsvpemail_readmore_button(get_permalink($epost->ID),$epost->ID);
+		}	
+	}
+	if('rsvpmaker' == $epost->post_type) {
+		$rsvp_on = (bool) get_post_meta($epost->ID,'_rsvp_on',true);
+		$content = rsvp_date_block_email($epost->ID)."\n\n"
+		.$content."\n\n";
+		if($rsvp_on) {
+			$content .= get_rsvp_link($epost->ID);
+		}
+	}
+	$content = '<!-- wp:group {"layout":{"type":"constrained"}} -->
+	<div class="wp-block-group">
+	<!-- wp:heading -->
+	<h2 class="wp-block-heading"><a class="headline-link" href="'.get_permalink($post->ID).'">'.esc_html($epost->post_title).'</a></h2>
+	<!-- /wp:heading -->'."\n\n".$content.'</div>
+	<!-- /wp:group -->'."\n\n";
+	$post = $backup;
+	return $content;
+}
+
+function rsvpemail_readmore_button ($link, $post_id = 0) {
+	$link .= '#more-'.$post_id;
+	$readmore = get_option('rsvpmail_button_label');
+	if(empty($readmore))
+		$readmore = __('Read More','rsvpmaker');
+	return '<!-- wp:buttons -->
+	<div class="wp-block-buttons"><!-- wp:button {"style":{"color":{"background":"#00008b"}}} -->
+	<div class="wp-block-button"><a class="wp-block-button__link has-background wp-element-button" href="'.$link.'" style="background-color:#00008b">'.$readmore.'</a></div>
+	<!-- /wp:button --></div>
+	<!-- /wp:buttons -->'."\n\n";
+}
+

@@ -1,6 +1,6 @@
 import React, {useState, useEffect, Suspense} from "react"
-//import {useForms, useFormsMutation} from './queries.js'
-import { SelectControl, ToggleControl, TextControl, RadioControl, TextareaControl } from '@wordpress/components';
+import { ToggleControl, TextControl, RadioControl, TextareaControl } from '@wordpress/components';
+import {SelectCtrl} from './Ctrl.js'
 import { SanitizedHTML } from "./SanitizedHTML.js";
 import {useSaveControls} from './SaveControls';
 import {Up,Down,Delete} from './icons.js';
@@ -16,19 +16,27 @@ export default function Forms (props) {
     const [newForm,setNewForm] = useState('');
     const {isSaving,saveEffect,SaveControls,makeNotification} = useSaveControls();
     const {changes,addChange,setChanges} = props;
+    const event_id = wp?.data?.select("core/editor")?.getCurrentPostId();
+    console.log('Forms props',props);
+    console.log('Forms formId',formId);
 
 function fetchForms() {
-    return apiClient.get('rsvp_form?form_id='+formId);
+    return apiClient.get('rsvp_form?form_id='+formId+'&post_id='+wp?.data?.select("core/editor")?.getCurrentPostId());
 }
-const {data,isLoading} = useQuery(['rsvp_form',formId], fetchForms, { enabled: true, retry: 2, onSuccess: (data, error, variables, context) => {
+const {data,isLoading,isError} = useQuery(['rsvp_form',formId], fetchForms, { enabled: true, retry: 2, onSuccess: (data, error, variables, context) => {
+    if(!formId)
+        setFormId(data.data.form_id);
     console.log('rsvp forms query',data);
 }, onError: (err, variables, context) => {
     console.log('error retrieving rsvp forms',err);
 }, refetchInterval: false });
-    
+
+if(isError)
+    return <p>Error loading form options</p>
+
 const queryClient = useQueryClient();
 async function updateForm (form) {
-    return await apiClient.post('rsvp_form', {'form':form,'post_id':formId,'newForm':newForm,'event_id':(props.event_id) ? props.event_id : 0});
+    return await apiClient.post('rsvp_form?form_id='+formId+'&post_id='+wp?.data?.select("core/editor")?.getCurrentPostId(), {'form':form,'newForm':newForm,'event_id':(props.event_id) ? props.event_id : 0});
 }
 
 const {mutate:formMutate} = useMutation(updateForm, {
@@ -63,13 +71,19 @@ const {mutate:formMutate} = useMutation(updateForm, {
         queryClient.setQueryData(['rsvp_form',formId], context.previousValue);
     },    
 });
- 
+
     if(isLoading)
         return <p>Loading ...</p>
     const form = data.data.form.filter((block) => block.blockName);
     const formOptions = data.data.form_options;
     const fetchedFormID = data.data.form_id;
     let lastblock = form.length - 1;
+
+    function toServerTs(datestr) {
+        const newdate = new Date(datestr);
+        return newdate.getTime()-correction;
+    }
+
     //check for presence of guest and note
     const guestfields = [];
     for(let i = 0; i < lastblock; i++) {
@@ -115,7 +129,7 @@ const {mutate:formMutate} = useMutation(updateForm, {
     function moveBlock(blockindex,direction) {
         const newform = [];
         const current = form[blockindex];
-        let placed = false;
+        let placed = ('delete' == direction) ? true : false;
         form.forEach( (block,index) => {
             if((null == block.blockName) || (index == blockindex))
                 ;
@@ -211,7 +225,7 @@ const {mutate:formMutate} = useMutation(updateForm, {
                 <div className="formAtts">
                 {('rsvpmaker/formfield' == block.blockName) && <TextControl label={block.attrs.label} />}
                 {('rsvpmaker/formtextarea' == block.blockName) && <TextareaControl label={block.attrs.label} />}
-                {('rsvpmaker/formselect' == block.blockName) && <SelectControl label={block.attrs.label} options={choices} />}
+                {('rsvpmaker/formselect' == block.blockName) && <SelectCtrl label={block.attrs.label} options={choices} />}
                 {('rsvpmaker/formradio' == block.blockName) && <RadioControl label={block.attrs.label} options={choices} />}
                 </div>               
                     )
@@ -221,12 +235,14 @@ const {mutate:formMutate} = useMutation(updateForm, {
     }
 
     let fieldlabel = '';
+    let isrsvp = true;
 
     return (<div className="rsvptab">
-    {!props.single_form && <SelectControl label="Choose Form" value={formId} options={formOptions} onChange={setFormId} />}
-    {formId != fetchedFormID && <p>Reloading ...</p>}
+    {data.data.is_default && <div><h3>Default Form Selected</h3><p>Changes you make below will apply to all events that use the default form. Switch to a custom form to make customizations for this event only. Forms can also be customized from an event template.</p></div>}
+    {data.data.is_inherited && <div><h3>Form Is Inherited</h3><p>This form is inherited from a template or another document. Changes you make below will apply to all events that use the same form. Switch to a custom form to make customizations for this event only. Forms can also be customized from an event template.</p></div>}
     <ToggleControl label="Show Form Preview" checked={showPreview} onChange={() => {setShowPreview(!showPreview)} } />
     {showPreview && form.map((block, blockindex) => {
+        isrsvp = block.blockName.indexOf('rsvpmaker') > -1;
         let choices = [];
         if(block?.attrs.choicearray)
             choices = block.attrs.choicearray.map((item) => {return {'label':item,'value':item}} );
@@ -236,15 +252,18 @@ const {mutate:formMutate} = useMutation(updateForm, {
             <div>
                 {('rsvpmaker/formfield' == block.blockName) && <TextControl label={block.attrs.label} />}
                 {('rsvpmaker/formtextarea' == block.blockName) && <TextareaControl label={block.attrs.label} />}
-                {('rsvpmaker/formselect' == block.blockName) && <SelectControl label={block.attrs.label} options={choices} />}
+                {('rsvpmaker/formselect' == block.blockName) && <SelectCtrl label={block.attrs.label} options={choices} />}
                 {('rsvpmaker/formradio' == block.blockName) && <RadioControl label={block.attrs.label} options={choices} />}
                 {('rsvpmaker/guests' == block.blockName) && <Guests />}
+                {('rsvpmaker/formchimp' == block.blockName) && <p><input type="checkbox" /> Add me to your email list</p>}
+                {!isrsvp && block.innerHTML && <SanitizedHTML innerHTML={block.innerHTML} />}
             </div>
         );
     })}
     <h4>Form Editing Controls</h4>
     {form.map((block, blockindex) => {
         fieldlabel = block.blockName.replace(/^[^/]+\//,'');
+        isrsvp = block.blockName.indexOf('rsvpmaker') > -1;
         if('formchimp' == fieldlabel)
             fieldlabel = 'Add to Email List Checkbox';
         else if('formnote' == fieldlabel)
@@ -259,29 +278,27 @@ const {mutate:formMutate} = useMutation(updateForm, {
                 {'rsvpmaker/guests'== block.blockName && <p><em>Gathers information about guests.</em></p>}
                 {'rsvpmaker/formnote'== block.blockName && <p><em>A free text entry note at the bottom of the form.</em></p>}
                 {'rsvpmaker/formchimp'== block.blockName && <p><em>Displays an Add to Email List checkbox on the form</em></p>}
+                {!isrsvp && block.innerHTML && <div><SanitizedHTML innerHTML={block.innerHTML} /> <br /><em><a href={'/wp-admin/post.php?action=edit&post='+formId}>Open in the WordPress editor</a></em></div>}
                 <FormItem attrs={block.attrs} blockName={block.blockName} blockindex={blockindex} setFormItemAttr={setFormItemAttr} />
                 </div>
             </div>
  
     </div>)
     })}      
-    <p>Add a form field <SelectControl label="Type" options={addfields} value={addfield} onChange={((value) => {setAddfield(value);})} /> {!['rsvpmaker/formnote','rsvpmaker/guests','rsvpmaker/formchimp'].includes(addfield) && <TextControl label="Field Label" value={addfieldLabel} onChange={((value) => {setAddfieldLabel(value);})} />} </p>
-    {['rsvpmaker/formselect','rsvpmaker/formradio'].includes(addfield) && <p><textarea value={addfieldChoices} onChange={(e) => { setAddfieldChoices(e.target.value); }} /><br /><em>Enter one choice per line</em></p> }
+    <p>Add a form field <SelectCtrl label="Type" options={addfields} value={addfield} onChange={((value) => {setAddfield(value);})} /> {!['rsvpmaker/formnote','rsvpmaker/guests','rsvpmaker/formchimp'].includes(addfield) && <TextControl label="Field Label" value={addfieldLabel} onChange={((value) => {setAddfieldLabel(value);})} />} </p>
+    {['rsvpmaker/formselect','rsvpmaker/formradio'].includes(addfield) && <p><label>Choices</label><br /><textarea value={addfieldChoices} onChange={(e) => { setAddfieldChoices(e.target.value); }} /><br /><em>Enter one choice per line</em></p> }
     <p><button onClick={addFieldNow}>Add</button></p>
+    <p>You can also open this form <a href={'/wp-admin/post.php?action=edit&post='+formId}>in the WordPress editor</a>.</p>
+    {!props.single_form && <SelectCtrl label="Switch Form" value={fetchedFormID} options={formOptions} onChange={setFormId} />}
+    {data.data.copied && <p>Copied <strong>{data.data.copied}</strong></p>}
     
     {!props.single_form && (<div>
-        <h3>Create Custom Form</h3>
+        <h3>Save as Reusable Form</h3>
         <TextControl label="Form Title" value={newForm} onChange={setNewForm} />
-        <p>The content of the currently selected form will be used as a starting point.</p>
-        <p><button onClick={(e) => {e.preventDefault(); formMutate(form)} }>Create Form</button></p>
+        <p>You can save the form so it can also be used with other events.</p>
+        <p><button onClick={(e) => {e.preventDefault(); formMutate(form); setNewForm('')} }>Create Form</button></p>
         </div>
     )}
 
     </div>);
 }
-
-/*
-                <Req required={block.attrs.required ? block.attrs.required : ''} />
-                {block.attrs.choicearray && <Options choices={block.attrs.choicearray} />}
-
-*/

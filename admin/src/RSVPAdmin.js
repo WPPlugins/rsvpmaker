@@ -18,6 +18,9 @@ export default function RSVPAdmin (props) {
     const [changes,setChanges] = useState([]);
 
     function addChange(key,value,type='rsvp_options') {
+        console.log('addchange key',key);
+        console.log('addchange value',value);
+        console.log('addchange type',type);
         manageChanges(key,value,type);
     }
     
@@ -29,9 +32,11 @@ export default function RSVPAdmin (props) {
                 setChanges([]);
             }
         setChanges((ch) => {
+            if(!ch || !Array.isArray(ch)) 
+                return [].push(value);
             console.log('changeset start',ch);
             console.log('changeset new value',value);
-            const exists = ch.findIndex( (item) => item.key==key );
+            const exists = ch.findIndex( (item) => (item.key==key && item.type==type) );
             console.log('changeset exists test',exists);
             if(exists > -1)
                 ch[exists].value = value;
@@ -69,6 +74,11 @@ export default function RSVPAdmin (props) {
                     title: 'Forms',
                     className: 'nav-tab',
                 },
+                {
+                    name: 'email',
+                    title: 'Email',
+                    className: 'nav-tab',
+                },
             ] }
         >
             { ( tab ) => {
@@ -80,6 +90,8 @@ export default function RSVPAdmin (props) {
                     return <Payment  addChange={addChange} setChanges={setChanges} changes={changes} />
                 if('forms' == tab.name)
                     return <Forms form_id={props.form_id} addChange={addChange} setChanges={setChanges} changes={changes} />
+                if('email' == tab.name)
+                    return <Email addChange={addChange} setChanges={setChanges} changes={changes} />
                else
                 return <section><p>{ tab.title }</p></section>
         } }

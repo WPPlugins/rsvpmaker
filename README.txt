@@ -7,32 +7,32 @@ License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 5.6
 Requires at least: 5.0
-Tested up to: 6.1.1
-Stable tag: 10.0
+Tested up to: 6.5.2
+Stable tag: 11.0
 
 RSVPMaker is an event and email marketing and management platform. Schedule events, send invitations, track RSVPs, and collect payment via PayPal or Stripe. Send newsletters, including event and blog post roundups.
 
 == Description ==
 
-RSVPMaker is an event and email marketing tool. For events, it handles scheduling, event marketing, and RSVP tracking. You can send email to small lists through your web server or take advantage of the integrations with Postmark and Mailchimp to scale up.
+RSVPMaker is an event and email marketing tool. Use PayPal or Stripe to collect event payments. RSVPMaker handles scheduling, event marketing, and RSVP tracking. You can send email to small lists through your web server or take advantage of the integrations with Postmark and Mailchimp to scale up.
+
+When implemented in combination with Postmark for reliable email delivery, RSVPMaker can function as an alternative to Mailchimp or MailPoet that allows you to format messages in the WordPress editor and easily incorporate events (for invitations) and blog posts or excerpts from posts (for email newsletters and promotions).
+
+https://youtu.be/6zp_NaGb7qs
 
 Use RSVPMaker to:
-* Schedule and promote events of all sorts: conferences, classes, seminars, speaking events, parties and weddings are a few common uses.
-* Register attendees, prompting them to enter whatever information you need, including the names of guests.
-* Collect money using PayPal or Stripe.
-* Create webinars and other online events leveraging free resources like the YouTube Live service.
-* Create, format, and edit email newsletters within the WordPress block editor, rather than learning another content composer tool. Use dynamic blocks or shortcodes to incorporate dynamic content like lists of recent blog posts or upcoming events.
-* Power membership-oriented websites with tools for emailing all your members or just those who have or have not registered for a specific event.
-* Send email using your own web server, an SMTP plugin or the integration with Mailchimp.
-* New Postmark integration has the advantage of supporting both broadcast / mailing list and transactional messages (like RSVP Confirmations). Postmark integration turns the RSVP Mail tool more of a full-fledged alternative to Mailchimp or MailPoet. <a href="mailto:david@rsvpmaker.com?subject=RSVPMaker Postmark customizations">Contact the plugin author</a> for details about additional customizations for reselling Postmark services across WordPress multisite networks and managing forwarders and email discussion lists through the WordPress dashbboard. A premium plugin including these services is under development.
+- Schedule and promote events of all sorts: conferences, classes, seminars, speaking events, parties and weddings are a few common uses.
+- Register attendees, prompting them to enter whatever information you need, including the names of guests.
+- Collect money using PayPal or Stripe.
+- Create webinars and other online events leveraging free resources like the YouTube Live service.
+- Create, format, and edit email newsletters within the WordPress block editor, rather than learning another content composer tool. Use dynamic blocks or shortcodes to incorporate dynamic content like lists of recent blog posts or upcoming events.
+- Power membership-oriented websites with tools for emailing all your members or just those who have or have not registered for a specific event.
+- Send email using your own web server, an SMTP plugin or the integrations with Mailchimp and Postmark.
+- Postmark integration has the advantage of supporting both broadcast / mailing list and transactional messages (like RSVP Confirmations).
 
-https://youtu.be/NmwN1T9s44E
+## Creating and Managing Events
 
-The plugin author is available to consult on customizations, but most generally useful enhancements are folded back into the core plugin code. RSVPMaker also aims to be developer-friendly, allowing you to build event-centric applications on top of it.
-
-Creating and Managing Events
-
-RSVPMaker events are created and edited just like blog posts in the WordPress editor, with the addition of parameters like event date (so the items can be listed chronologically and displayed on a calendar grid). Supports the Gutenberg editor as well as the classic WordPress editor.
+RSVPMaker events are created and edited just like blog posts in the WordPress editor, with the addition of parameters like event date (so the items can be listed chronologically and displayed on a calendar grid).
 
 You can use RSVPMaker for event announcements, or turn on the Collect RSVPs function and set additional options for sending email notifications, customizing confirmation and reminder messages, and setting a price or prices if you will be requesting online payments via PayPal.
 
@@ -42,11 +42,17 @@ If you hold events on a recurring schedule, such as First Monday or Every Friday
 
 The RSVP Mailer tool allows you to use the familiar WordPress editor to format email newsletters and promotional messages, which can include embedded events and other dynamic content from your website. You use the same tools to format transactional messages such as confirmation and reminder messages.
 
-Here's a demo of editing emails and creating email templates.
+## Hosting and Support
 
-https://youtu.be/px9qMpKXyho
+RSVPMaker is a free plugin that doesn't hold much back in terms of "premium" features.
 
-[__RSVPMaker.com__](http://www.rsvpmaker.com/)
+The plugin author is available to consult on customizations, but most generally useful enhancements are folded back into the core plugin code. RSVPMaker also aims to be developer-friendly, allowing you to build event-centric applications on top of it.
+
+Hosting and support of pre-configured websites is available through [RSVPMaker.com](https://rsvpmaker.com/). RSVPMaker.com uses Siteground hosting behind the scenes and Postmark for reliable delivery of email newsletters and transactional messages.
+
+<a href="mailto:david@rsvpmaker.com?subject=RSVPMaker Postmark customizations">Contact the plugin author</a> for details about additional customizations for reselling Postmark services across WordPress multisite networks.
+
+[__RSVPMaker.com__](https://rsvpmaker.com/)
 [RSVPMaker on GitHub](https://github.com/davidfcarr/rsvpmaker)
 
 Free Extensions:
@@ -79,8 +85,8 @@ Translators please reach out to me if you want an updated POT source file
 1. Activate the plugin through the 'Plugins' menu in WordPress.
 1. Visit the RSVPMaker options page to configure default values for RSVP email notifications, etc.
 1. Check that you have set the timezone for your site on the Settings -> General WordPress admin screen
-1. Add the Gutenberg block for the RSVPMaker events listing to a page on your site. For the Classic Editor, see the documentation for shortcodes you can use to create an events listing page, or a list of event headlines for the home page. Use the RSVPMaker widget if you would like to add an events listing to your WordPress sidebar.
-1. OPTIONAL: Depending on your theme, you may want to create a single-rsvpmaker.php template to prevent confusion between the post date and the event date (move the post date display code to the bottom or just remove it). A sample for the Twentyten theme is included with this distribution.
+1. Create and customize your events listing page. Embed the RSVPMaker Upcoming block or the RSVPMaker Query Loop block (a variation on WordPress's standard Query Loop). The RSVPMaker Calendar block displays a calendar grid. These blocks can also be used to customize the standard archive page displayed at /rsvpmaker/ on your site.
+1. OPTIONAL: Depending on your theme, you may want to create a single-rsvpmaker template to prevent confusion between the the event date and the post publication date (move the post publication date to the bottom or just remove it).
 1. OPTIONAL: To enable online payments for events, obtain the necessary credentials from PayPal or Stripe to enter into RSVPMaker settings.
 
 For basic usage, you can also have a look at the [plugin homepage](http://www.rsvpmaker.com/).
@@ -93,18 +99,18 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
 
 == Screenshots ==
 
-1. Example of an event listing with an RSVP Now! button (click to display a customizable form with info you want to collect).
-2. Edit events like WordPress posts, setting date, time, and RSVP options.
-3. Event Options screen allows you to set additional parameters, such as event pricing and RSVP deadlines
-4. Event templates let you schedule multiple events that occur on a regular schedule, projecting future dates and adding them as a batch. You can also track events associated with the template. Individual events can still be customized as needed.
-5. Use the RSVPMaker Upcoming block for Gutenberg or the rsvpmaker_upcoming shortcode to add events listing and/or calendar.
-6. Collect event fees using integrations with PayPal and Stripe.
-7. Use the built-in mailer to send invitations and email newsletters, such as roundups of events. Integrates with MailChimp.
+1. Example of an event listing with an RSVP Now! button.
+2. Customizable RSVPMaker registration form.
+3. Prompt to pay by credit card (PayPal also supported).
+4. Email confirmation message.
+5. Event options displayed within the WordPress editor. This is where you turn on registration, customize the form, define confirmation and reminder messages, and set pricing (if any).
+6. Timezone conversions displayed automatically, which is handy for webinars and online meetings with a global audience.
+7. Built-in email template with options for which list the message should be distributed to.
 
 == Credits ==
 
     RSVPMaker
-    Copyright (C) 2010-2021 David F. Carr
+    Copyright (C) 2010-2023 David F. Carr
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -123,6 +129,240 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
     the HTML of email messages provided by the [Emogrifier](https://github.com/MyIntervals/emogrifier) library.
 
 == Changelog ==
+
+= 10.9.7 =
+
+* Block transform from excerpt to RSVPMaker Loop Blocks block (contains templated elements as InnerBlocks)
+
+= 10.9.5 =
+
+* Block transform from RSVPMaker Upcoming to Query Loop variation.
+
+= 10.9.4 =
+
+* Refinements to Query Loop block support
+* Remove deprecated PHP code for UTF-8 encoding
+
+= 10.9.1 =
+
+* Custom past / future and exclude post type controls for the Query Block variations
+
+= 10.9 =
+
+* Rendering of RSVPMaker Upcoming block within the editor
+
+= 10.8.8 =
+
+* Tweaks to RSVPMaker Query block variation
+* Prevent rsvpmaker_where filter on single event posts to allow display of past events
+
+= 10.8.7 =
+
+* RSVPMaker Query Loop block variation added: sets default formatting for event listings displayed using the Query Loop block
+* New RSVPMaker Calendar block for displaying the calendar grid
+* Event sort order corrected to work with the standard Query Loop block, not just custom RSVPMaker Upcoming blocknpm
+
+= 10.8.6 =
+
+* Update Stripe library, fix conflict with PHP 8.x
+* Fixes to settings screen for Stripe
+* Fixes to the settings screens for email and mailing list functions
+
+= 10.8.4 =
+
+* Fix for encoding the event venue in ical link / email attachment and Google Calendar links
+
+= 10.8.1 to 10.8.3 =
+
+* Updated database routines for events. Better compatability with wpdb apis.
+
+= 10.8 =
+
+* Disabling patterns intended for use in email, which were causing react validation errors in editor / site editor
+
+= 10.7.9 =
+
+* Fixes to scheduled email, newsletter popup functions
+
+= 10.7.8 =
+
+* Misc cleanup. Removal of feature for hiding page menus.
+
+= 10.7.7 =
+
+* Clearer event date display including weekday count (1st Monday, 2nd Monday ...) on dashboard event listing and template page.
+
+= 10.7.6 =
+
+* Always create a new copy of the RSVP form and confirmation before allowing it to be customized per event, whether inherited from the default settings or from a template. The goal is to reduce opportunities for confusion, such as altering the default form or message by mistake.
+
+= 10.7.5 =
+
+* Remove dependency on dbDelta utility
+
+= 10.7 =
+
+* rsvpmaker/upcoming block uses inline styles to avoid theme conflicts. Item colors can be specified within editor.
+* Began migrating blocks to use Create Block vs Create Guten Block
+
+= 10.6.9 =
+
+* Better management of default versus custom forms
+
+= 10.6.6 and 10.6.7 =
+
+* Responding to Patchstack alerts
+
+= 10.6.5 =
+
+* Email scheduling / cancel emails
+
+= 10.6.3 =
+
+* Links to email design templates in the email editor sidebar.
+
+= 10.6.2 =
+
+* Postmark Email Log now shows monthly breakdown of emails sent, sorted by date and site (for multisite) or sorted by volume
+
+= 10.6 =
+
+* Fix calendar display issues (style conflicts with themes)
+
+= 10.5.8 =
+
+* Fix for setting event deadlines
+* Fix Create / Update modal and API code glitch producing duplicates
+* Display template for an event on post listing screen and DateTime UI in editor, with edit link
+
+= 10.5.7 =
+
+* Event title and date/time included in confirmation / reminder emails by default
+* Confirmation emails on by default unless you turn off per-event
+
+= 10.5.5 =
+
+* Addresses reported SQL injection vulnerability within admin functions
+
+= 10.5.3 =
+
+* Improved saving of event variables from editor screen using React Query
+
+= 10.5.1 =
+
+* RSVP Button can now be customized in the editor
+
+= 10.4.9 =
+
+* Better formatting of headline and Read More button for posts and events imported into an email.
+
+= 10.4.5 =
+
+* Correct when end time set earlier than start.
+
+= 10.4.4 =
+
+* Enable Patterns inserter to add email newsletter _rsvp_confirmation_include_event
+* Improvements to newsletter builder
+
+= 10.4.3 =
+
+* Remove duplicates on Cleanup screen
+* Fix for get_events_by_template
+
+= 10.4 =
+
+* Correct end time in projected dates based on a template.
+
+= 10.3.9 =
+
+* Remove obsolete confirmation / reminder links
+
+= 10.3.7 =
+
+* Fix timezone display bug
+
+= 10.3.6 =
+
+* Newsletter Builder screen - pull content from multiple blog posts and events
+
+= 10.3.5 =
+
+* Mailer creates static version of email image.
+
+= 10.3.4 =
+
+* Improved copy to email for events
+
+= 10.3.3 =
+
+* Prevent theme styles and global styles from being added to the editor for email content.
+
+= 10.3.2 =
+
+* Fix "show in my timezone" feature
+
+= 10.3.1 =
+
+* Make RSVP Email display within the editor more consistent with email template (as distinct from web theme)
+
+= 10.2.8 =
+
+* Improved YouTube embed to email preview
+* Admin bar option to turn rsvpemail post into a blog post
+
+= 10.2.5 =
+
+* Cleaner implementation of the email forwarding system for Postmark
+
+= 10.2.4 =
+
+* Fix date display and quick edit issues
+
+= 10.2.3 =
+
+* Better error checking for React Query
+* Fix glitch with event submission
+
+= 10.2.2 =
+
+* Create/Update dialog appears inside the editor when a template is saved 
+* Improvements to pricing screen
+
+= 10.2.1 =
+
+* Fix price display PHP 8.1
+
+= 10.1.8 =
+
+* Fix quick edit
+
+= 10.1.7 =
+
+* Fix price display glitch
+
+= 10.1.4 =
+
+* Updated uninstall script
+
+= 10.1.2 =
+
+* Correct defaults for new events
+
+= 10.1.1 =
+
+* Fix Javascript bugs
+
+= 10.1 =
+
+* Replaces the old RSVP / Event Options page in favor of a dialog box that displays within the editor to show options that don't fit within a sidebar. Options such as pricing can now be managed within the editor.
+* Initial setup page for new event posts also goes away.
+* Fixes a bug with PayPal credential setup on the admin screen.
+* Removes vestigages with legacy data model for event dates, timezones, and date / time display
+
+= 10.0.1 =
+
+* Tweaks to form editor
 
 = 10.0 =
 

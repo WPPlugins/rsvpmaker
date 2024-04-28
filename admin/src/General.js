@@ -7,7 +7,9 @@ import { OptionsToggle,OptRadio,OptSelect,OptText,OptTextArea } from "./OptionCo
 
 export default function General (props) {
     const {changes,addChange,setChanges} = props;
-    const {data,isLoading} = useOptions('general');
+    const {data,isLoading,isError} = useOptions('general');
+    if(isError)
+        return <p>Error loading general options</p>
     const {isSaving,saveEffect,SaveControls,makeNotification} = useSaveControls();
 
     if(isLoading)
@@ -50,10 +52,9 @@ export default function General (props) {
     <OptionsToggle addChange={addChange} rsvp_options={rsvp_options}  label="Login Required to Register" slug="login_required" />
     <p>Default Email for RSVP Notifications <OptText addChange={addChange} rsvp_options={rsvp_options}  slug="rsvp_to" value={rsvp_options.rsvp_to} /></p>
     <OptionsToggle addChange={addChange} rsvp_options={rsvp_options}  label="Email RSVPs To Event Author Instead" slug="rsvp_to_current" />
-    <OptionsToggle addChange={addChange} rsvp_options={rsvp_options}  label="Simple Captcha on RSVP Form" slug="rsvp_captcha" />
-    <p><strong>Or use Google ReCaptcha (v2) </strong> <a href="https://www.google.com/recaptcha/admin" target="_blank">register</a> for API key and secret
+    <p><strong>Form spam protection: Google ReCaptcha (v2) </strong> <a href="https://www.google.com/recaptcha/admin" target="_blank">register</a> for API key and secret
     <br />Key <OptText addChange={addChange} rsvp_options={rsvp_options}  slug="rsvp_recaptcha_site_key" /> Secret <OptText addChange={addChange} rsvp_options={rsvp_options}  slug="rsvp_recaptcha_secret" /></p>    
-
+    <OptionsToggle addChange={addChange} rsvp_options={rsvp_options}  label="Simple Captcha on RSVP Form (legacy version, not recommended)" slug="rsvp_captcha" />
     <h3>Instructions for RSVP Form</h3>
     <p>
     <OptTextArea addChange={addChange} rsvp_options={rsvp_options} slug="rsvp_instructions" />
@@ -63,9 +64,7 @@ export default function General (props) {
     <p><a target="_blank" href={edit_url + rsvp_options.rsvp_confirm}>Edit Message</a></p>
 
     <h3>RSVP Button</h3>
-    <SanitizedHTML innerHTML={rsvp_options.rsvplink} />
-    <p><OptTextArea addChange={addChange} rsvp_options={rsvp_options} slug="rsvplink" />
-    </p>
+    <p><a target="_blank" href={rsvp_options.rsvplink_edit}>Edit Button Text and Colors</a></p>
 
     <p><label className="textlabel">Update Button Title</label>
     <OptText addChange={addChange} rsvp_options={rsvp_options}  slug="update_rsvp" />
