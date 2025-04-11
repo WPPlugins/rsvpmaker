@@ -28,7 +28,11 @@
 			"fontSize": true,
 			"lineHeight": true
 		},
-		"color": true
+		"color": {
+			"text": true,
+			"background": true,
+			"link": true
+		}
 	},
 	"usesContext": [ "postId" ],
 	"textdomain": "rsvpmaker",

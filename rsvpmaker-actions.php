@@ -8,7 +8,6 @@ add_action('init','rsvpmail_confirm_subscribe');
 add_action('init', 'remove_save_content_filters', 99 );
 add_action('init','rsvpmaker_create_nonce',1);
 add_action('init','rsvphoney_login',1);
-
 add_action('admin_init','rsvpmaker_queue_post_type');
 
 add_action( 'admin_bar_menu', 'toolbar_rsvpmaker', 99 );
@@ -24,6 +23,8 @@ add_action('admin_init', 'rsvpmaker_editors' );
 add_action('admin_init', 'add_rsvpemail_caps' );
 add_action('admin_init', 'rsvp_csv' );
 add_action('admin_init', 'additional_editors_setup' );
+add_action('admin_init', 'cpevent_activate' );
+
 //add_action('admin_init', 'rsvpmaker_setup_post' );
 add_action('admin_init', 'add_rsvpemail_caps' );
 
@@ -70,6 +71,7 @@ if(('rsvpmaker' == $post_after->post_type) && $post_after->post_title != $post_b
 },10,3);
 
 add_action( 'user_register', 'RSVPMaker_register_chimpmail' );
+/*
 add_action(
 	'widgets_init',
 	function() {
@@ -88,6 +90,7 @@ add_action(
 		return register_widget( 'RSVPMakerByJSON' );
 	}
 );
+*/
 add_action('wp', 'clear_rsvp_cookies' );
 add_action('wp', 'rsvp_reminder_activation' );
 
@@ -126,13 +129,16 @@ add_action( 'wp_ajax_rsvpmaker_template', 'ajax_rsvpmaker_template_handler' );
 
 add_action('init', 'rsvpmaker_submission_post' );
 
-add_action( 'wp_login', 'rsvpmaker_data_check' );
 add_action( 'quick_edit_custom_box', 'rsvpmaker_quick_edit_fields', 10, 2 );
 add_action( 'manage_posts_custom_column', 'rsvpmaker_custom_column', 99, 2 );
 add_action( 'manage_posts_custom_column', 'rsvpmaker_template_custom_column', 99, 2 );
 add_action( 'save_post', 'rsvpmaker_quick_edit_save', 1 );
 
+add_action('export_wp','rsvpmaker_export_wp');
+add_action('import_end','rsvpmaker_import_end');
+
 function rsvpmaker_init_router() {
+	global $post;
 	add_rsvpmaker_roles();
 	rsvpmaker_create_post_type();
 	create_rsvpemail_post_type();
@@ -148,10 +154,21 @@ function rsvpmaker_init_router() {
 		save_replay_rsvp();
 	}
 	if ( isset( $_POST['yesno'] ) || isset( $_POST['withdraw'] ) ) {
-		save_rsvp();
+		save_rsvp($_POST);
 	}
 	if ( isset( $_GET['show_rsvpmaker_included_styles'] ) ) {
 		show_rsvpmaker_included_styles();
+	}
+	if(isset($_GET['new'])) {
+		setcookie('rsvp_for_' . intval($_GET['new']), 0, time() - 3600, '/', sanitize_text_field($_SERVER['SERVER_NAME']));
+	}
+	if(isset($_GET['reset_rsvpmaker_cookies'])) {
+		$output = '';
+		foreach($_COOKIE as $index => $c) {
+			if((strpos($index,'rsvp_for') !== false) || (strpos($index,'rsvp_for') !== false)) {
+				setcookie( $index, 0, time() + 60 * 60 * 24 * 90, '/', sanitize_text_field($_SERVER['SERVER_NAME']) );
+			}
+		}
 	}
 }
 

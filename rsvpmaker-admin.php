@@ -347,9 +347,7 @@ if(isset($_POST["unit"]))
 			$per["price_multiple"][$index] = sanitize_text_field($_POST["price_multiple"][$index]);
 		if(!empty($_POST["price_deadline"][$index]))
 			{
-			
-			$per["price_deadline"][$index] = rsvpmaker_strtotime(sanitize_text_field($_POST["price_deadline"][$index]));
-			
+			$per["price_deadline"][$index] = rsvpmaker_strtotime(sanitize_text_field($_POST["price_deadline"][$index]));			
 			}
 		if(isset($_POST['showhide'][$index]))
 			{
@@ -459,7 +457,7 @@ class RSVPMAKER_Options
           function admin_menu()
           {
 			add_options_page('RSVPMaker', 'RSVPMaker', 'manage_options', 'rsvpmaker_settings', 'rsvpmaker_react_admin', 17);
-			add_options_page('RSVPMaker Email', 'RSVPMaker Email', 'manage_options', basename(__FILE__), array(&$this, 'handle_options'), 18);
+			add_options_page('RSVPMaker Postmark + Advanced Email', 'RSVPMaker Postmark + Advanced Email', 'manage_options', basename(__FILE__), array(&$this, 'handle_options'), 18);
           }
                     
           // handle plugin options
@@ -1914,7 +1912,7 @@ function rsvpmaker_template_reminder_add($hours,$post_id) {
 
 function rsvp_get_confirm($post_id, $return_post = false) {
 	global $rsvp_options, $post, $wpdb, $wp_styles;
-	$content = get_post_meta($post_id,'_rsvp_confirm',true);
+	$content = ($post_id) ? get_post_meta($post_id,'_rsvp_confirm',true) : $rsvp_options['rsvp_confirm'];
 	if(empty($content))
 		$content = $rsvp_options['rsvp_confirm'];
 	if(is_numeric($content))
@@ -2450,6 +2448,10 @@ $t = (int) $_POST["template"];
 $post = get_post($t);
 $template = get_template_sked($t);
 
+$timezone = get_post_meta($t,'_timezone',true);
+if(!$timezone)
+	$timezone = wp_timezone_string();
+
 $hour = (isset($template["hour"]) ) ? (int) $template["hour"] : 17;
 $minutes = isset($template["minutes"]) ? $template["minutes"] : '00';
 
@@ -2488,7 +2490,7 @@ $minutes = isset($template["minutes"]) ? $template["minutes"] : '00';
 // Insert the post into the database
   			if($post_id = wp_insert_post( $my_post ) )
 				{
-				add_rsvpmaker_date($post_id,$cddate,$duration);				
+				add_rsvpmaker_date($post_id,$cddate,$duration, $timezone);				
 				add_post_meta($post_id,'_meet_recur',$t,true);
 				$ts = $wpdb->get_var("SELECT post_modified from $wpdb->posts WHERE ID=".$post_id);
 				update_post_meta($post_id,"_updated_from_template",$ts);
@@ -2685,14 +2687,13 @@ if($holiday_check) {
 }
 $post = get_post($template_id);
 $date = rsvpmaker_date('Y-m-d',$ts).' '.$sked['start_time'];
-echo "add $date<br>";
 $added .= add_rsvpmaker_from_template($post, $sked, $date, $ts,$hthis);
 } // end for loop
 
 if($notify && !empty($added))
 	{
 		$admin = get_option('admin_email');
-		$mail['subject'] = __('Dates added for '.$post->post_title,'rsvpmaker');
+		$mail['subject'] = __('Dates added for ','rsvpmaker').$post->post_title;
 		if(!empty($htext)) 
 			$mail['subject'] .= ' - check overlap with holidays';
 		$mail['html'] = "<p>Dates added according to recurring event schedule.</p>\n".$added.$htext;
@@ -2709,6 +2710,9 @@ function add_rsvpmaker_from_template($post, $template, $date, $ts, $hthis = '') 
 	if($post->post_status != 'publish')
 		return;
 	$t = $post->ID;
+	$timezone = get_post_meta($t,'_timezone',true);
+	if(!$timezone)
+		$timezone = wp_timezone_string();
 	$my_post['post_title'] = $post->post_title;
 	$my_post['post_content'] = $post->post_content;
 	$my_post['post_status'] = 'publish';
@@ -2734,7 +2738,7 @@ function add_rsvpmaker_from_template($post, $template, $date, $ts, $hthis = '') 
 				{
 				$prettydate = rsvpmaker_date($rsvp_options['long_date'],$ts);
 				$added = sprintf('<p>%s <a href="%s">%s</a> / <a href="%s">%s</a> / <a href="%s">%s</a> %s</p>',$prettydate,get_permalink($post_id),__('View','rsvpmaker'),admin_url("post.php?post=$post_id&action=edit"),__('Edit','rsvpmaker'),admin_url("edit.php?post_type=rsvpmaker&page=rsvpmaker_details&post_id=$post_id&trash=1"),__('Trash','rsvpmaker'),$hthis);
-				add_rsvpmaker_date($post_id,$date,$duration);				
+				add_rsvpmaker_date($post_id,$date,$duration,$timezone);
 				add_post_meta($post_id,'_meet_recur',$t,true);
 				$upts = $wpdb->get_var("SELECT post_modified from $wpdb->posts WHERE ID=".$post_id);
 				update_post_meta($post_id,"_updated_from_template",$upts);
@@ -2796,6 +2800,9 @@ if($template['hour'] < 10)
 $hour = $sked['hour'];
 $minutes = $sked['minutes'];
 $update_messages = '';
+$timezone = get_post_meta($t,'_timezone',true);
+if(!$timezone)
+	$timezone = wp_timezone_string();
 	
 if(!empty($_POST['trash_template']) && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')) ) {
 	foreach($_POST['trash_template'] as $id)
@@ -2814,11 +2821,15 @@ if(isset($_POST["update_from_template"]) && wp_verify_nonce(rsvpmaker_nonce_data
 						$update_messages .= '<div class="updated">Error</div>';
 						break;
 					}
+				if(!empty($_POST['metadata_only'])) {
+					rsvpmaker_copy_metadata($t, $target_id);
+					$update_messages .= '<div class="updated">Updated: metadata for event #'.$target_id.' <a href="post.php?action=edit&post='.$target_id.'">Edit</a> / <a href="'.get_post_permalink($target_id).'">View</a></div>';	
+					continue;
+				}
 				$update_post['ID'] = $target_id;
 				$update_post['post_title'] = $post->post_title;
 				$update_post['post_content'] = $post->post_content;
 				wp_update_post($update_post);
-				rsvpmaker_copy_metadata($t, $target_id);
 				$ts = $wpdb->get_var("SELECT post_modified from $wpdb->posts WHERE ID=".$target_id);
 				update_post_meta($target_id,"_updated_from_template",$ts);
 				$duration = (empty($template["duration"])) ? '' : $template["duration"];
@@ -2898,7 +2909,7 @@ if(isset($_POST["recur_check"])  && wp_verify_nonce(rsvpmaker_nonce_data('data')
   			if($post_id = wp_insert_post( $my_post ) )
 				{
 				$end_time = (empty($template['end'])) ? '' : $template['end'];	
-				$timezone = rsvpmaker_get_timezone_string($t);
+				//$timezone = rsvpmaker_get_timezone_string($t);
 				rsvpmaker_add_event_row ($post_id, $cddate, $end_time, $duration,$timezone,$my_post['post_title']);
 				if($my_post["post_status"] == 'publish')
 					$update_messages .=  '<div class="updated">Posted: event for '.$cddate.' <a href="post.php?action=edit&post='.$post_id.'">Edit</a> / <a href="'.get_post_permalink($post_id).'">View</a></div>';
@@ -2948,7 +2959,7 @@ if(isset($_POST["nomeeting"])  && wp_verify_nonce(rsvpmaker_nonce_data('data'),r
 // Insert the post into the database
   			if($post_id = wp_insert_post( $my_post ) )
 				{
-				add_rsvpmaker_date($post_id,$cddate,'allday');
+				add_rsvpmaker_date($post_id,$cddate,'allday','',0,$timezone);
 				$update_messages .=  '<div class="updated">Posted: event for '.$cddate.' <a href="post.php?action=edit&post='.$post_id.'">Edit</a> / <a href="'.get_post_permalink($post_id).'">View</a></div>';	
 				add_post_meta($post_id,'_meet_recur',$t,true);
 				}
@@ -2967,6 +2978,9 @@ $meta_keys = array();
 $post_meta_infos = $wpdb->get_results("SELECT meta_key, meta_value FROM $wpdb->postmeta WHERE post_id=$source_id");
 $post_meta_infos = apply_filters('rsvpmaker_meta_update_from_template',$post_meta_infos);
 $deadlinedays = $deadlinehours = $regdays = $reghours = 0;
+$meta_protect = array('_rsvp_reminder', '_sked', '_edit_lock','_additional_editors','rsvpautorenew','_meet_recur','_rsvp_dates');
+if(isset($_POST['metadata_only']))
+	$meta_protect[] = '_thumbnail_id';
 
 		if (count($post_meta_infos)!=0) {
 			foreach ($post_meta_infos as $meta_info) {
@@ -2974,7 +2988,6 @@ $deadlinedays = $deadlinehours = $regdays = $reghours = 0;
 				if(in_array($meta_key,$meta_keys))
 					continue;
 				$meta_keys[] = $meta_key;
-				$meta_protect = array('_rsvp_reminder', '_sked', '_edit_lock','_additional_editors','rsvpautorenew','_meet_recur','_rsvp_dates');
 				if(in_array($meta_key, $meta_protect) || strpos($meta_key,'sked') ) // should filter out _sked_Monday etc
 				{
 					$log .= 'Skip '.$meta_key.'<br />';
@@ -2989,6 +3002,12 @@ $deadlinedays = $deadlinehours = $regdays = $reghours = 0;
 				{
 					$log .= 'Copy '.$meta_key.': '.$meta_info->meta_value.'<br />';			
 				}
+				if('_rsvp_coupons' == $meta_key && !empty($meta_info->meta_value) ) {
+					$coupons = unserialize($meta_info->meta_value);
+					continue;
+				}
+				elseif(strpos($meta_key,'coupon'))
+					continue;
 				if(is_serialized($meta_info->meta_value))
 					update_post_meta($target_id,$meta_key,unserialize($meta_info->meta_value));
 				else
@@ -3003,6 +3022,27 @@ $deadlinedays = $deadlinehours = $regdays = $reghours = 0;
 					$reghours = $meta_info->meta_value;		
 			}
 		}
+
+if(!empty($coupons)) {
+	$new_coupons = array('coupon_codes'=>array(),'coupon_discounts'=>array(),'coupon_methods'=>array());
+	delete_post_meta($target_id,'_rsvp_coupon_code');
+	delete_post_meta($target_id,'_rsvp_coupon_discount');
+	delete_post_meta($target_id,'_rsvp_coupon_method');
+	foreach($coupons['coupon_codes'] as $code) {
+		$code = str_replace('post_id',$target_id,$code);
+		$new_coupons['coupon_codes'][] = $code;
+		add_post_meta($target_id,'_rsvp_coupon_code',$code);
+	}
+	foreach($coupons['coupon_discounts'] as $code) {
+		$new_coupons['coupon_discounts'][] = $code;
+		add_post_meta($target_id,'_rsvp_coupon_discount',$code);
+	}
+	foreach($coupons['coupon_methods'] as $code) {
+		$new_coupons['coupon_methods'][] = $code;
+		add_post_meta($target_id,'_rsvp_coupon_method',$code);
+	}
+	add_post_meta($target_id,'_rsvp_coupons',$new_coupons);
+}
 
 if(!empty($deadlinedays) || !empty($deadlinehours))
 	rsvpmaker_deadline_from_template($target_id,$deadlinedays,$deadlinehours);
@@ -4225,7 +4265,7 @@ function rsvpmaker_export_screen () {
 	<h1>Import/Export RSVPMaker Events</h1>
 	<?php
 	?>
-	<p>RSVPMaker posts are excluded from the standard WordPress export function because event posts require special handling, particularly those that have the same title but different dates (which by default WordPress rejects as duplicate posts).</p>
+	<p>This is an alternative to the standard WordPress export / import functions, allowing you to make a connection between two live websites.</p>
 	<h3>Export Events</h3>
 <?php
 if(isset($_GET['resetrsvpcode'])) {

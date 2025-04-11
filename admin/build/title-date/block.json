@@ -17,6 +17,10 @@
       "type": "boolean",
       "default": false
     },
+    "align": {
+      "type": "string",
+      "default": ""
+    },
     "bold": {
       "type": "boolean",
       "default": false
@@ -28,7 +32,6 @@
   },
   "supports": {
     "html": false,
-    "align": true,
     "spacing": {
       "margin": true,
       "padding": true

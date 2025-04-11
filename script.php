@@ -2,7 +2,6 @@
 /*
 * Load JS and Css
 */
-$scriptversion = defined( 'CARR_DEV') ? time() : get_rsvpversion();
 
 function rsvpmaker_rest_array() {
 	global $post, $rsvpmaker_nonce;
@@ -18,7 +17,9 @@ function rsvpmaker_rest_array() {
 }
 
 function rsvpmaker_admin_enqueue( $hook ) {
-	global $post, $scriptversion, $rsvpscript;
+	global $post, $rsvpscript;
+	$scriptversion = get_rsvpversion();
+
 	$rsvpmailer_editor_stylesheet = get_option('rsvpmailer_editor_stylesheet');
 	//rsvpmaker_debug_log($rsvpmailer_editor_stylesheet,'$rsvpmailer_editor_stylesheet');
 	if($rsvpmailer_editor_stylesheet)
@@ -42,7 +43,8 @@ function rsvpmaker_admin_enqueue( $hook ) {
 }
 
 function rsvpmaker_event_scripts($frontend = true) {
-	global $post, $scriptversion,$rsvpmaker_nonce;
+	$scriptversion = get_rsvpversion();
+	global $post, $rsvpmaker_nonce;
 	$post_id       = isset( $post->ID ) ? $post->ID : 0;
 	global $rsvp_options;
 	wp_enqueue_script( 'jquery' );
@@ -117,7 +119,7 @@ importRSVP(importnowurl,data);
 	<?php
 }
 
-function rsvp_form_jquery() {
+function rsvp_form_jquery( $atts = null) {
 	global $rsvp_required_field;
 	global $post;
 	ob_start();
@@ -127,10 +129,26 @@ function rsvp_form_jquery() {
 	
 	<?php
 	$hide = get_post_meta( $post->ID, '_hiddenrsvpfields', true );
-	if ( ! empty( $hide ) ) {
-		printf( 'var hide = %s;', wp_json_encode( $hide ) );
-		echo "\n";
+	printf( "var hide = '%s';\n", empty($hide) ? '' : wp_json_encode( $hide ) );
+	if(is_array($atts) && $atts['events_to_add']) {
+		printf("var events_to_add=%d;\n",$atts['events_to_add']);
+		printf("var options='%s';\n",str_replace("'","\'",$atts['options']));
 		?>
+		$('#rsvp_more_events_click').click(
+			() => {
+				if(events_to_add > 0) {
+				$('#more_rsvp_events').append('<p><select name="rsvpmultievent[]">'+options+'</select></p>');
+				}
+				else if(0 == events_to_add)
+				$('#more_rsvp_events').append('<p>Reached limit</p>');
+				events_to_add--;
+			}
+		);
+		<?php
+	}
+	?>
+	$('#coupon_field').hide();
+	$('#coupon_field_add').click(() => {$('#coupon_field').show(); $('#coupon_field_prompt').hide(); });
 	
 	$('#guest_count_pricing select').change(function() {
 	  //reset hidden fields
@@ -149,36 +167,55 @@ function rsvp_form_jquery() {
 	});
 	  
 	});
-	
-		<?php
-	}
-	?>
 	var max_guests = $('#max_guests').val();
+	console.log('max guests ',max_guests);
+	var last;
 	var blank = $('#first_blank').html();
+	console.log('initial blank',blank);
 	var firstblank_hidden = true;
-	if(blank)
-		{
-		$('#first_blank').html(blank.replace(/\[\]/g,'['+guestcount+']').replace('###',guestcount) );
-		$('#first_blank').hide();
-		guestcount++;
-		}
+	let number_to_add = 0;
+	let guestline = '';
 	$('#add_guests').click(function(event){
 		event.preventDefault();
+		number_to_add = parseInt($('#number_to_add').val());
+		console.log('number_to_add',number_to_add);
+		last = $('#last').val();
+		console.log('number to add',number_to_add);
+		console.log('guestcount',guestcount);
 		if(firstblank_hidden) {
 			firstblank_hidden = false;
+			let firstblank = blank.replace(/\[\]/g,'['+guestcount+']').replace('###',guestcount);
+			let defaultlast = (last != '') ? last : 'TBD';
+			firstblank = firstblank.replace(/\[first\][^\>]+value="/,'$&Guest '+guestcount).replace(/\[last\][^\>]+value="/,'$&'+defaultlast);
+			$('#first_blank').html(firstblank);
 			$('#first_blank').show();
-			return;
+			guestcount++;
+			number_to_add--;
+			if(!number_to_add)
+				return;
 		}
-	if(guestcount >= max_guests)
+	for(let i = 0; i < number_to_add; i++) {
+	<?php if(!is_admin()) {
+		//do not enforce for admin working in RSVP Report
+	?>
+		if(guestcount > max_guests)
 		{
+		console.log('guest limit reached');
+		console.log('guest count',guestcount);
+		console.log('max_guests',max_guests);
 		$('#first_blank').append('<p><em><?php esc_html_e( 'Guest limit reached', 'rsvpmaker' ); ?></em></p>');
 		return;
 		}
-	var guestline = '<' + 'div class="guest_blank">' +
-		blank.replace(/\[\]/g,'['+guestcount+']').replace('###',guestcount) +
-		'<' + '/div>';
+	<?php } ?>
+	console.log('guestline loop',i);
+	console.log('guestline number to add',number_to_add);
+	console.log('guestline guestcount',guestcount);
+	guestline = '<div class="guest_blank">' +
+		blank.replace(/\[\]/g,'['+guestcount+']').replace('###',guestcount).replace(/\[first\][^\>]+value="/,'$&Guest '+guestcount).replace(/\[last\][^\>]+value="/,'$&'+last) +
+		'</div>';
 	guestcount++;
 	$('#first_blank').append(guestline);
+	}
 	
 	if(hide)
 	{
@@ -233,7 +270,7 @@ function rsvp_form_jquery() {
 					'email_search': value,
 				};
 				jQuery.get('<?php echo rest_url( 'rsvpmaker/v1/email_lookup/' . wp_create_nonce( 'rsvp_email_lookup' ) ); ?>/'+post_id, data, function(response) {
-				$('#rsvp_email_lookup').html(response);
+				$('#rsvp_email_lookup').html('<div style="border: medium solid red; padding: 5px; background-color:#fff; color: red;">'+response+'</div>');
 				});
 			}
 		});

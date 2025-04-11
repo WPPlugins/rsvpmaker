@@ -191,6 +191,7 @@ jQuery( document ).ready(
 					var post_id         = $( this ).attr( 'post_id' );
 					var server_timezone = $( this ).attr( 'server_timezone' );
 					var timezone_abbrev = $( this ).attr( 'timezone_abbrev' );
+					var tz_url = $( this ).attr( 'tz_url' );
 					var nofluxbutton = $( this ).attr( 'nofluxbutton' );
 					console.log('post '+id+' noflux '+nofluxbutton);
 					console.log(timezone_abbrev);
@@ -202,12 +203,14 @@ jQuery( document ).ready(
 								 $( this ).css( 'display','inline-block' );
 								 fluxbutton[id]                = document.createElement( "A" );
 								 fluxbutton[id].innerHTML      = 'Show in My Timezone';
+								 fluxbutton[id].href      = tz_url;
 								 fluxbutton[id].className      = 'tzbutton';
 								 fluxbutton[id].style.fontSize = 'small';
 								 document.getElementById( id ).appendChild( fluxbutton[id] );
 								fluxbutton[id].addEventListener(
 									'click',
 									(event) => {
+										event.preventDefault();
 										fluxbutton[id].style.display = 'none';
 										var tz                       = jstz.determine();
 										var tzstring                 = tz.name();
@@ -339,6 +342,81 @@ jQuery( document ).ready(
 
 			}
 		);
+
+		const dropdowns = document.getElementsByClassName( "rsvpmaker_menu_dropdown" );
+		if(dropdowns && dropdowns.length) {
+			let inner;
+			const uls = [];
+			const inners = [];
+			let index = 0;
+			Array.prototype.filter.call(
+				dropdowns,
+				(dropdown, dropindex) => {
+					if(dropdown.className.includes('rsvpmaker_menu_dropdown')) {
+						index++;
+						console.log('dropdown',dropdown);
+						console.log('dropdown children',dropdown.children);
+						if(dropdown.className.includes('rsvpmaker_menu_type')) {
+							const match = dropdown.className.match(/rsvpmaker_menu_type_([^\s]+)/);
+							if(match && match[1]) {
+								fetch('/wp-json/rsvpmaker/v1/type/'+match[1]).then((response) => {
+									return response.json(); 
+								} ).then((json) => {
+									inners.push('');
+									if(Array.isArray(json))
+									json.forEach(
+										(event) => {
+											inners[inners.length - 1] += '<li class=" wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="'+event.permalink+'"><span class="wp-block-navigation-item__label">'+event.post_title+' - '+event.date+'</span></a></li>';
+										}
+									);
+								
+									if(inners[inners.length - 1]) {
+										Array.prototype.filter.call(
+											dropdown.children,
+											(child) => {
+												if(child.nodeName == 'UL')
+													child.innerHTML = child.innerHTML + inners[inners.length - 1];
+										});						
+									}											
+								});
+								
+							}
+						}
+						else {
+							fetch('/wp-json/rsvpmaker/v1/future').then((response) => {
+								return response.json(); 
+							} ).then((json) => {
+								inners.push('');
+								console.log(json);
+								let showmore = false;
+								if(Array.isArray(json))
+								json.forEach(
+									(event, index) => {
+										if(index < 12)
+											inners[inners.length - 1] += '<li class=" wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="'+event.permalink+'"><span class="wp-block-navigation-item__label">'+event.post_title+' - '+event.date+'</span></a></li>';
+										else
+											showmore = true;
+									}
+								);
+
+								if(showmore)
+									inners[inners.length - 1] += '<li class=" wp-block-navigation-item wp-block-navigation-link"><a class="wp-block-navigation-item__content" href="/rsvpmaker/page/2/"><span class="wp-block-navigation-item__label">More Events</span></a></li>';
+								
+								if(inners[inners.length - 1]) {
+									Array.prototype.filter.call(
+										dropdown.children,
+										(child) => {
+											if(child.nodeName == 'UL')
+												child.innerHTML = child.innerHTML + inners[inners.length - 1];
+									});						
+								}											
+			});
+
+						}
+					}
+				}
+			);
+		}
 		
 	}
 );

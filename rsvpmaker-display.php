@@ -65,13 +65,10 @@ if ( ! wp_is_json_request() ) {
 
 }
 
+add_filter( 'the_content', 'event_content', 5 );
 
-
-// event_content defined in rsvpmaker-pluggable.php to allow for variations
-
-add_filter( 'the_content', 'rsvpmaker_event_content_anchor', 50 );
-
-function rsvpmaker_event_content_anchor( $content ) {
+//rsvpmaker_event_content_anchor
+add_filter( 'the_content', function ( $content ) {
 
 	global $post;
 
@@ -82,11 +79,10 @@ function rsvpmaker_event_content_anchor( $content ) {
 
 	return '<div id="rsvpmaker_top"></div>' . $content;
 
-}
+}, 50 );
 
-add_filter( 'the_content', 'event_content', 5 );
-
-function event_js( $content ) {
+//event_js
+add_filter( 'the_content', function ( $content ) {
 
 	global $post;
 
@@ -113,10 +109,7 @@ function event_js( $content ) {
 	return $content . rsvp_form_jquery();
 
 }
-
-
-
-add_filter( 'the_content', 'event_js', 15 );
+, 15 );
 
 
 
@@ -124,14 +117,9 @@ function rsvp_url_date_query( $direction = '' ) {
 
 	$date = '';
 
-	if ( ! isset( $_GET['cy'] ) || ! isset( $_GET['cm'] ) ) {
+	$date .= empty($_GET['cy']) ? date('Y') : (int) $_GET['cy'];
 
-		return '';
-	}
-
-	$date .= (int) $_GET['cy'];
-
-	$cm = (int) $_GET['cm'];
+	$cm = ( empty( $_GET['cm'] ) ) ? date('m') : (int) $_GET['cm'];
 
 	$date .= ( $cm < 10 ) ? '-0' . $cm : '-' . $cm;
 
@@ -179,9 +167,6 @@ function rsvpmaker_event_listing( $atts = array() ) {
 			$dateline = rsvpmaker_date( $date_format, $t ); // rsvpmaker_long_date($event->ID, isset($atts['time']), false);
 
 			$listings .= sprintf( '<li><a href="%s">%s</a> %s</li>' . "\n", esc_url_raw( get_permalink( $event->ID ) ), esc_html( strip_tags($event->post_title)  ), $dateline );
-
-			$test = var_export( $event, true );
-
 		}
 	}
 
@@ -262,9 +247,7 @@ function rsvpmaker_select( $select, $query = null ) {
 }
 
 function is_rsvpmaker_query($query) {
-	if(is_single())
-		return false;
-	return ( (strpos($_SERVER['REQUEST_URI'],'post_type=rsvpmaker') && !strpos($_SERVER['REQUEST_URI'],'template')) || (strpos($_SERVER["REQUEST_URI"],'wp-json/') && strpos($_SERVER["REQUEST_URI"],'/rsvpmaker')) || (!empty($query->query['post_type']) && $query->query['post_type'] == 'rsvpmaker') || (isset($query->tax_query) && in_array('rsvpmaker-type',$query->tax_query->queries)) );
+	return ( (strpos($_SERVER['REQUEST_URI'],'post_type=rsvpmaker') && !strpos($_SERVER['REQUEST_URI'],'template')  && !strpos($_SERVER['REQUEST_URI'],'form')) || (strpos($_SERVER["REQUEST_URI"],'wp-json/') && strpos($_SERVER["REQUEST_URI"],'/rsvpmaker')) || (!empty($query->query['post_type']) && $query->query['post_type'] == 'rsvpmaker') || (isset($query->tax_query) && in_array('rsvpmaker-type',$query->tax_query->queries)) );
 }
 
 function rsvpmaker_join( $join, $query = null ) {
@@ -274,7 +257,7 @@ function rsvpmaker_join( $join, $query = null ) {
 		if ( strpos( $join, 'rsvpdates' ) ) {
 			return $join; // don't add twice
 		}
-		$join .= ' JOIN ' . $wpdb->prefix . "rsvpmaker_event rsvpdates ON rsvpdates.event = $wpdb->posts.ID ";	
+		$join .= ' JOIN '.$wpdb->prefix."rsvpmaker_event rsvpdates ON rsvpdates.event = $wpdb->posts.ID ";	
 	}
 	return $join;
 }
@@ -303,13 +286,11 @@ function rsvpmaker_where_schedule( $where ) {
 }
 
 function rsvpmaker_where( $where, $query = null ) {
-	if(is_single())
+	if(strpos($where,'ID') || strpos($where,'post_name'))//request for single event
 		return $where;
 	if(!is_rsvpmaker_query($query))
 		return $where;
 	
-	//mail('d@cc.com','rsvpmaker where clause',$where);
-
 	global $rsvpmaker_atts;
 
 	if ( (isset($_GET["rsvpsort"]) && 'past' == $_GET["rsvpsort"]) || (isset( $rsvpmaker_atts['past'] ) && $rsvpmaker_atts['past']) || (!empty($query->query_vars['eventOrder']) && $query->query_vars['eventOrder'] == 'past') )
@@ -419,7 +400,7 @@ function rsvpmaker_where_past( $where ) {
 
 	} elseif ( isset( $_GET['startday'] ) ) {
 
-		$t = rsvpmaker_strtotime( $_GET['startday'] );
+		$t = rsvpmaker_strtotime( sanitize_text_field($_GET['startday']) );
 
 		$d = date( 'Y-m-d', $t );
 
@@ -438,7 +419,6 @@ function rsvpmaker_orderby_past( $orderby ) {
 
 /* rest queries from editor */
 function rsvpmaker_custom_query_params( $args, $request ) {
-////mail('d@cc.com','rsvpmaker query params',var_export($args,true)."\n\nparams:".$request->get_param('eventOrder')."\n\nGET:".var_export($request['params']['GET'],true)."\n\nEvent order:".$request['params']['GET']['eventOrder']);//var_export($request,true));
 $order = $request->get_param('eventOrder');
 $args['eventOrder'] = $order;
 return $args;
@@ -845,7 +825,7 @@ function rsvpmaker_calendar_where( $where ) {
 
 	} elseif ( isset( $_GET['startday'] ) ) {
 
-		$t = rsvpmaker_strtotime( $_GET['startday'] );
+		$t = rsvpmaker_strtotime( sanitize_text_field($_GET['startday']) );
 
 		$d = "'" . rsvpmaker_date( 'Y-m-d', $t ) . "'";
 
@@ -920,7 +900,7 @@ function rsvpmaker_calendar( $atts = array() ) {
 		$startday = $atts['startday'];
 	}
 
-	$self = $req_uri = site_url(preg_replace('/\?cm.+/','',$_SERVER['REQUEST_URI']));
+	$self = $req_uri = site_url(preg_replace('/\?cm.+/','',sanitize_text_field($_SERVER['REQUEST_URI'])));
 
 	$req_uri .= ( strpos( $req_uri, '?' ) ) ? '&' : '?';
 
@@ -1583,9 +1563,7 @@ function get_utc_ical( $timestamp ) {
 
 
 function rsvp_row_to_profile( $row ) {
-
 	if ( empty( $row['details'] ) ) {
-
 		$profile = array();
 
 	} else {
@@ -1593,21 +1571,12 @@ function rsvp_row_to_profile( $row ) {
 	}
 
 	if ( is_array( $row ) ) {
-
 		foreach ( $row as $field => $value ) {
-
-			if ( isset( $profile[ $field ] ) || ( $field == 'details' ) ) {
-
-				continue;
-
-			} else {
+			if('details' != $field)
 				$profile[ $field ] = $value;
-			}
 		}
 	}
-
 	return $profile;
-
 }
 
 
@@ -1698,8 +1667,6 @@ function get_rsvpmaker_archive_link( $page = 1 ) {
 function rsvpmaker_examine_query( $request ) {
 
 	$log = var_export( $request, true );
-
-	//mail( 'david@carrcommunications.com', 'query test', $log );
 
 	return $request;
 
@@ -1919,16 +1886,15 @@ function rsvpmaker_next_rsvps( $atts = array() ) {
 				}
 
 				$url = get_permalink( $post->ID ) . '#rsvpnow';
-
-				$t = rsvpmaker_strtotime( $post->datetime );
-
-				$datetime = rsvpmaker_date( '', $t );
+				if(empty($post->ts_start)) {
+					$event = get_rsvpmaker_event($post->ID);
+					$post->ts_start = $event->ts_start;
+				}
+				$datetime = rsvpmaker_date( '', $post->ts_start );
 
 				$list .= sprintf( '<li><a href="%s">%s</a></li>', esc_url_raw( $url ), esc_html( $post->post_title . '&#8212;' . $datetime ) );
 
 			}
-
-			// printf('<p>Additional %s</p>',$post->post_title);
 
 		endwhile;
 
@@ -2070,7 +2036,7 @@ function rsvpmaker_replay_form( $event_id ) {
 	$rsvp_instructions = get_post_meta( $event_id, '_rsvp_instructions', true );
 	ob_start();
 	if ( isset( $_GET['err'] ) ) {
-		echo '<div style="padding: 10px; margin: 10px; width: 100%; border: medium solid red;">' . htmlentities( $_GET['err'] ) . '</div>';
+		echo '<div style="padding: 10px; margin: 10px; width: 100%; border: medium solid red;">' . htmlentities( sanitize_text_field($_GET['err']) ) . '</div>';
 	}
 	?>
 
@@ -2085,7 +2051,7 @@ function rsvpmaker_replay_form( $event_id ) {
 		echo '<p>' . nl2br( $rsvp_instructions ) . '</p>';}
 	?>
 	<?php
-	basic_form( $form );
+	rsvpmaker_basic_form( $form );
 
 	if ( $captcha ) {
 		?>
@@ -2111,7 +2077,7 @@ function rsvpmaker_replay_form( $event_id ) {
 	echo '<div id="jqerror"></div><input type="hidden" name="required" id="required" value="' . implode( ',', $rsvp_required_field ) . '" />';
 	?>
 		<p>
-		  <input type="submit" id="rsvpsubmit" name="Submit" value="<?php esc_html_e( 'Submit', 'rsvpmaker' ); ?>" /> 
+		  <input type="submit" id="rsvpsubmit" style="<?php echo esc_attr(get_rsvp_submit_button_css()); ?>" name="Submit" value="<?php esc_html_e( 'Submit', 'rsvpmaker' ); ?>" /> 
 		</p> 
 <input type="hidden" name="rsvp_id" id="rsvp_id" value="" /><input type="hidden" id="event" name="event" value="<?php echo esc_attr( $event_id ); ?>" /><input type="hidden" name="landing_id" value="<?php echo esc_attr( $post->ID ); ?>" /><?php rsvpmaker_nonce(); ?>
 
@@ -2223,7 +2189,7 @@ function sked_to_text( $sked ) {
 
 function signed_up_ajax( $post_id ) {
 
-	global $wpdb;
+	global $wpdb, $rsvp_options;
 
 	$sql = 'SELECT count(*) FROM ' . $wpdb->prefix . "rsvpmaker WHERE event=$post_id AND yesno=1 ORDER BY id DESC";
 
@@ -2303,7 +2269,7 @@ function rsvpmaker_author_page( $query ) {
 add_filter( 'pre_get_posts', 'rsvpmaker_author_page' );
 
 //works with rsvpmaker/button block
-function get_rsvp_link_custom( $post_id = 0, $rsvp_link_template ) {
+function get_rsvp_link_custom( $post_id = 0, $rsvp_link_template ='' ) {
 	global $rsvp_options, $wpdb;
 	$login_required = get_post_meta($post_id,'_rsvp_login_required',true);
 	$rsvp_max = get_post_meta($post_id,'_rsvp_max',true);
@@ -2326,10 +2292,21 @@ function get_rsvp_link_custom( $post_id = 0, $rsvp_link_template ) {
 	if($login_required && !is_user_logged_in())
 		$rsvplink = wp_login_url($rsvplink);
 
-	$rsvp_id = empty($_COOKIE[ 'rsvp_for_' . $post_id ]) ? 0 : (int) $_COOKIE[ 'rsvp_for_' . $post_id ];
-	if($rsvp_id) {
-		$rsvplink = add_query_arg('update',$rsvp_id,$rsvplink);
-		$rsvp_link_template = preg_replace('/>[^<]+<\/a>/','>'.$rsvp_options['update_rsvp'].'</a>',$rsvp_link_template);
+	if(isset($_GET['rsvp']))
+		$rsvp_id = intval($_GET['rsvp']);
+	elseif(isset($_GET['update']))
+		$rsvp_id = intval($_GET['update']);
+	elseif(isset($_COOKIE[ 'rsvp_for_' . $post_id ]))
+		$rsvp_id = intval($_COOKIE[ 'rsvp_for_' . $post_id ]);
+	else
+		$rsvp_id = 0;
+	
+	if($rsvp_id) 
+	{
+		if($wpdb->get_var('SELECT id from '.$wpdb->prefix."rsvpmaker where id=$rsvp_id")) {
+			$rsvplink = add_query_arg(array('update'=>$rsvp_id,'t'=>time()),$rsvplink);
+			$rsvp_link_template = preg_replace('/>[^<]+<\/a>/','>'.$rsvp_options['update_rsvp'].'</a>',$rsvp_link_template);	
+		}
 	}
 	if ( ! is_user_logged_in() && get_post_meta( $post_id, '_rsvp_login_required', true ) ) {
 		$rsvplink = wp_login_url( $rsvplink );
@@ -2372,8 +2349,8 @@ function get_rsvp_link( $post_id = 0, $justlink = false, $email = '', $rsvp_id =
 		$rsvplink = add_query_arg( 'e', $email, $rsvplink );
 
 	if($rsvp_id) {
-		$rsvplink = add_query_arg('update',$rsvp_id,$rsvplink);
-		$rsvp_link_template = preg_replace('/>[^<]+</a>/','>'.$rsvp_options['rsvp_update'].'</a>',$rsvp_link_template);
+		$rsvplink = add_query_arg(array('update'=>$rsvp_id,'t'=>time()),$rsvplink);
+		$rsvp_link_template = preg_replace('/>[^<]+<\/a>/','>'.$rsvp_options['update_rsvp'].'</a>',$rsvp_link_template);
 	}
 	$rsvplink .= '#rsvpnow';
 
@@ -2387,6 +2364,13 @@ function get_rsvp_link( $post_id = 0, $justlink = false, $email = '', $rsvp_id =
 		return $rsvplink; // just the link, otherwise return button
 	}
 	return sprintf( $rsvp_link_template, $rsvplink );
+}
+
+function get_rsvp_submit_button_css() {
+	$css = get_option('rsvpmaker_submit_button_css');
+	if(!$css) 
+		$css = 'box-shadow: rgb(230, 122, 115) 0px 39px 0px -24px inset; background-color: rgb(228, 104, 93); border-radius: 4px; border: 1px solid rgb(255, 255, 255); display: inline-block; cursor: pointer; color: rgb(255, 255, 255); font-size: 20px; padding: 6px 15px; text-decoration: none; text-shadow: rgb(178, 62, 53) 0px 1px 0px;';
+	return $css;
 }
 
 function rsvpdateblock( $atts = array() ) {
@@ -2448,6 +2432,7 @@ function rsvpmaker_format_event_dates( $post_id, $template = false ) {
 		$occur = array('Varies','First','Second','Third','Fourth','Last','Every');
 		$schedule = '';
 		$day = 'tomorrow';
+		if(is_array($sked))
 		foreach($sked as $index => $value) {
 			if(in_array($index,$occur) && $value)
 				$schedule .= ' '.$index;
@@ -2499,10 +2484,9 @@ function rsvpmaker_format_event_dates( $post_id, $template = false ) {
 		$dateblock .= '</div>';// end startdate div
 
 		if ( isset( $custom_fields['_convert_timezone'][0] ) && $custom_fields['_convert_timezone'][0] ) {
-
 			if ( is_email_context() ) {
-
-				$tzbutton = sprintf( ' | <a href="%s">%s</a>', esc_url_raw( add_query_arg( 'tz', $post_id, get_permalink( $post_id ) ) ), __( 'Show in my timezone', 'rsvpmaker' ) );
+				$tz_url = esc_url_raw( add_query_arg( 'tz', $post_id, get_permalink( $post_id ) ));
+				$tzbutton = sprintf( ' | <a href="%s">%s</a>', $tz_url, __( 'Show in my timezone', 'rsvpmaker' ) );
 
 			} else {
 
@@ -2543,6 +2527,74 @@ function rsvpmaker_format_event_dates( $post_id, $template = false ) {
 
 	return $dateblock;// .'<span class="format_function">test<span></div>';
 
+}
+
+function rsvpmaker_date_element( $atts = array() ) {
+	global $post, $rsvp_options;
+	if(empty($atts['show']))
+		return;
+	if(empty($post->ts_start)) {
+		$event = get_rsvpmaker_event($post->ID);
+		$post->ts_start = $event->ts_start;
+		$post->ts_end = $event->ts_end;
+		$post->timezone = $event->timezone;
+		$post->date = $event->date;
+		$post->enddate = $event->enddate;
+	}
+	$style = (isset($atts['align'])) ? 'style="text-align: '.$atts['align'].'" ' : '';
+	if(('start' == $atts['show']) || ('end' == $atts['show']) || ('start_and_end' == $atts['show'])) {
+		$start_format = (empty($atts['start_format'])) ? $rsvp_options['long_date'].' '.$rsvp_options['time_format'] : $atts['start_format'];
+		$end_format = (empty($atts['end_format'])) ? $rsvp_options['time_format'] : $atts['end_format'];
+		$post_id = $post->ID;
+		$separator = (isset($atts['separator'])) ? $atts['separator'] : ' - ';
+		$permalink = get_permalink( $post_id );
+		$custom_fields = get_post_custom( $post_id );
+		$time_format = $rsvp_options['time_format'];	
+		$timezone = (isset($atts['timezone'])) ?  (!empty($atts['timezone']) && $atts['timezone'] != 'false') : isset($custom_fields['_add_timezone'][0]);
+		$output = '';
+		if('start_and_end' == $atts['show'])
+			$output = rsvpmaker_date($start_format,$post->ts_start,$post->timezone).$separator.rsvpmaker_date($end_format,$post->ts_end,$post->timezone);
+		elseif('start' == $atts['show'])
+			$output = rsvpmaker_date($start_format,$post->ts_start,$post->timezone);
+		elseif('end' == $atts['show'])
+			$output = rsvpmaker_date($end_format,$post->ts_end,$post->timezone);
+		if($timezone)
+			$output .= rsvpmaker_date(' T',$post->ts_end);
+		return '<div '.$style.'>'.$output.'</div>';
+	}
+	elseif('icons' == $atts['show']) {
+		$output = '';
+		$j = ( strpos( $permalink, '?' ) ) ? '&' : '?';
+
+		if ( is_email_context() ) {
+			$output = sprintf( '<div '.$style.' class="rsvpcalendar_buttons"> <a href="%s" target="_blank">Google Calendar</a> | <a href="%s">Outlook/iCal</a></div>', rsvpmaker_to_gcal( $post, $post->date, $post->enddate ), $permalink . $j . 'ical=1' );
+		} else {
+			$output = sprintf( '<div '.$style.' class="rsvpcalendar_buttons"><a href="%s" target="_blank" title="%s"><img src="%s" border="0" width="25" height="25" /></a>&nbsp;<a href="%s" title="%s"><img src="%s"  border="0" width="28" height="25" /></a></div>', rsvpmaker_to_gcal( $post, $post->date, $post->enddate ), __( 'Add to Google Calendar', 'rsvpmaker' ), plugins_url( 'rsvpmaker/button_gc.gif' ), $permalink . $j . 'ical=1', __( 'Add to Outlook/iCal', 'rsvpmaker' ), plugins_url( 'rsvpmaker/button_ical.gif' ) );
+		}
+		return $output;
+	}
+	elseif('tz_convert' == $atts['show']) {
+		$output = '';
+		if ( is_email_context() ) {
+			$tzbutton = sprintf( ' | <a href="%s">%s</a>', esc_url_raw( add_query_arg( 'tz', $post_id, get_permalink( $post_id ) ) ), __( 'Show in my timezone', 'rsvpmaker' ) );
+
+		} 
+		elseif(isset($atts['editor']))
+			$tzbutton = '<a href="#">Show in My timezone</a>';
+		else {
+
+			$atts['time'] = $post->date;
+			if ( ! empty( $post->display_type ) ) {
+				$atts['end'] = $post->enddate;
+			}
+			$atts['abbrev'] = rsvpmaker_date('T',$t);
+			$atts['timezone'] = $post->timezone;
+			$tzbutton = rsvpmaker_timezone_converter( $atts );
+		}
+		$output .= '<div><span id="timezone_converted' . $post_id . '"></span><span id="extra_timezone_converted' . $post_id . '"></span></div>';
+		$output .= '<div class="tz_button" '.$style.'>' . $tzbutton . '</div>';
+		return $output;
+	}
 }
 
 function rsvpmaker_hide_time_posted( $time ) {
@@ -2588,7 +2640,7 @@ function rsvpmaker_form( $atts = array(), $form_content = '' ) {
 		$output = event_content( $form_content, true ) . rsvp_form_jquery();
 	}
 	$post = $backup;
-	return $output;
+	return $output.' post '.$post->ID;
 }
 
 function rsvpmaker_daily_schedule( $atts ) {
@@ -2644,7 +2696,7 @@ function rsvpmaker_daily_schedule( $atts ) {
 
 				$termslugs[] = $term->slug;
 
-				$term_links[] = '<a href="' . esc_attr( get_term_link( $term->slug, 'rsvpmaker-type' ) ) . '">' . __( $term->name ) . '</a>';
+				$term_links[] = '<a href="' . esc_attr( get_term_link( $term->slug, 'rsvpmaker-type' ) ) . '">' . $term->name . '</a>';
 			}
 		}
 
@@ -2943,7 +2995,7 @@ function rsvp_date_block( $post_id, $custom_fields = array(), $top = true ) {
 
 	return array(
 		'dateblock' => $dateblock,
-		'dur'       => $event->display_type,
+		'dur'       => empty($event) ? null : $event->display_type,
 		'last_time' => $last_time,
 		'firstrow'  => $firstrow,
 	);
@@ -2996,18 +3048,20 @@ add_action( 'wp_footer', 'rsvpmaker_timezone_footer' );
 
 function rsvpmaker_timezone_converter( $atts ) {
 	global $post;
+	$tz_url = add_query_arg( 'tz', $post->ID, get_permalink( $post->ID ) );
+
 	$post_id = ( empty( $post->ID ) ) ? 0 : $post->ID;
 	if ( ! isset( $atts['time'] ) ) {
 		return;
 	}
 	$abbrev = (isset($atts['abbrev'])) ? $atts['abbrev'] : '';
-	$server_timezone = rsvpmaker_get_timezone_string();
+	$server_timezone = (isset($atts['timezone'])) ? $atts['timezone'] : rsvpmaker_get_timezone_string();
 	$time            = $atts['time'];
 	$id              = 'convert' . strtotime( $time ) . rand();
 	$end             = ( isset( $atts['end'] ) ) ? $atts['end'] : '';
 	$format          = ( isset( $atts['format'] ) ) ? $atts['format'] : '';
 	$nofluxbutton = (isset($atts['nofluxbutton'])) ? ' nofluxbutton="1" ' : '';
-	return sprintf( '<div class="tz_converter" id="%s" time="%s" end="%s" format="%s" server_timezone="%s" post_id="%d" timezone_abbrev="%s" %s></div>', esc_attr( $id ), esc_attr( $time ), esc_attr( $end ), esc_attr( $format ), esc_attr( $server_timezone ), esc_attr( $post_id ), esc_attr($abbrev), $nofluxbutton );
+	return sprintf( '<div class="tz_converter" id="%s" time="%s" end="%s" format="%s" server_timezone="%s" post_id="%d" timezone_abbrev="%s" tz_url="%s" %s></div>', esc_attr( $id ), esc_attr( $time ), esc_attr( $end ), esc_attr( $format ), esc_attr( $server_timezone ), esc_attr( $post_id ), esc_attr($abbrev), esc_attr($tz_url), $nofluxbutton );
 }
 
 add_shortcode( 'timezone_converter', 'rsvpmaker_timezone_converter' );
@@ -3049,7 +3103,7 @@ add_action('pre_get_posts','rsvpmaker_pre_get_posts');
 function rsvpmaker_pre_get_posts($query) {
 	if(isset($query->query['post_type']) && $query->query['post_type'] == 'rsvpmaker') {
 		if(isset($_GET['excludeType']))
-			$query->query['excludeType'] = $_GET['excludeType'];
+			$query->query['excludeType'] = sanitize_text_field(wp_unslash($_GET['excludeType']));
 		if(!empty($query->query['excludeType'])) {
 		$tax_query = array('taxonomy' => 'rsvpmaker-type',
 		'field'    => 'slug',
@@ -3108,4 +3162,66 @@ function rsvpmaker_query_loop_filter($pre_render, $parsed_block) {
 		}
 	}
 	return $pre_render;
+}
+
+function get_rsvpmaker_multiple_event_page() {
+	$id = intval(get_option('rsvpmaker_multiple_event_page'));
+	if($id) {
+		$page = get_post($id);
+		if(!$page)
+			{
+				$id = wp_insert_post(array('post_title'=>__('Multiple Event Registration','rsvpmaker'),'post_type'=>'rsvpmaker_form','post_status'=>'publish'));
+			}
+	}
+	else
+		$id = wp_insert_post(array('post_title'=>__('Multiple Event Registration','rsvpmaker'),'post_type'=>'rsvpmaker_form','post_status'=>'publish'));
+	update_option('rsvpmaker_multiple_event_page',$id);
+	return $id;
+}
+
+add_shortcode('rsvpmaker_multi_event','rsvpmaker_multi_event');
+function rsvpmaker_multi_event($atts = array()) {
+	global $rsvp_options;
+	if(empty($atts['discount_amount']) || empty($atts['coupon_code']) || empty($atts['full_price']))
+		return '<p>Error: you must specify a discount (percent or amount), the full price, and a coupon code</p>';
+	if(empty($atts['discount_method']))
+		$atts['discount_method'] = 'percent';
+	$price = ('percent' == $atts['discount_method']) ? ($atts['full_price'] - ($atts['full_price'] * $atts['discount_amount'])) : ($atts['full_price'] - $atts['discount_amount']);
+	$currency = ( empty( $rsvp_options['paypal_currency'] ) ) ? 'usd' : strtolower( $rsvp_options['paypal_currency'] );
+	if ( $currency == 'usd' ) {
+		$currency = '$';
+	} elseif ( $currency == 'eur' ) {
+		$currency = '€';
+	}
+	else {
+		$currency = strtoupper($currency).' ';
+	}
+	ob_start();
+	global $rsvp_options, $blanks_allowed;
+	$blanks_allowed = 10000000;
+	$page_id = get_rsvpmaker_multiple_event_page();
+	$future_events = get_future_events($atts);
+	$eventcount = empty($atts['eventcount']) ? 4 : intval($atts['eventcount']);
+	if(count($future_events) < $eventcount)
+		return '<p>Offer expired</p>';
+	$options = '<option>Choose Event</option>';
+	foreach($future_events as $event)
+		$options .= sprintf('<option value="%d">%s %s</option>',$event->ID,$event->post_title,$event->date);
+	printf('<p>Multi-event discount: %s%s per person, per event. Full price: %s%s</p>',$currency,number_format($price,2,$rsvp_options['currency_decimal'],$rsvp_options['currency_thousands']),$currency,number_format($atts['full_price'],2,$rsvp_options['currency_decimal'],$rsvp_options['currency_thousands']));
+	printf('<form id="rsvpform" method="post" action="%s">',get_permalink($page_id));
+	for($i = 0; $i < $eventcount; $i++)
+		printf('<p><select name="rsvpmultievent[]">%s</select></p>',$options);
+	$addmore = sizeof($future_events) - $eventcount;
+	if($addmore)
+	printf('<div id="more_rsvp_events"></div><p><a href="#rsvpform" id="rsvp_more_events_click">%s</a></p>',__('Show more choices','rsvpmaker'));
+	rsvpmaker_basic_form( $rsvp_options['rsvp_form'] );
+	printf('<input type="hidden" name="discount_price" value="%s" />',$price);
+	printf('<input type="hidden" name="coupon_code" value="%s" /><input type="hidden" name="multievent_discount_amount" value="%s" /><input type="hidden" name="full_price" value="%s" />', $atts['coupon_code'],floatval($atts['discount_amount']),floatval($atts['full_price']));
+	printf('<input type="hidden" name="multievent_discount_method" value="%s" />',$atts['discount_method']);
+?>
+	<input type="submit" id="rsvpsubmit" style="<?php echo esc_attr(get_rsvp_submit_button_css()); ?>" name="Submit" value="<?php esc_html_e( 'Submit', 'rsvpmaker' ); ?>" /> 
+	</form>
+	<?php
+	echo rsvp_form_jquery(array('options'=>$options,'events_to_add'=>$addmore));
+	return ob_get_clean();
 }

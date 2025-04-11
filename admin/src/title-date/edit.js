@@ -14,8 +14,9 @@ import { __ } from '@wordpress/i18n';
 import { InspectorControls, useBlockProps } from '@wordpress/block-editor';
 import apiFetch from '@wordpress/api-fetch';
 import React, { useState, useEffect } from 'react';
-const { Panel, PanelBody, ToggleControl, Toolbar, ToolbarButton } = wp.components;
+const { Panel, PanelBody, ToggleControl, Toolbar, ToolbarButton, ToolbarGroup } = wp.components;
 import { formatBold, formatItalic } from '@wordpress/icons';
+import { BlockControls, AlignmentToolbar } from '@wordpress/block-editor';
 
 /**
  * Lets webpack process CSS, SASS or SCSS files referenced in JavaScript files.
@@ -24,7 +25,6 @@ import { formatBold, formatItalic } from '@wordpress/icons';
  * @see https://www.npmjs.com/package/@wordpress/scripts#using-css
  */
 import './editor.scss';
-import { BlockControls, AlignmentToolbar } from '@wordpress/block-editor';
 
 /**
  * The edit function describes the structure of your block in the context of the
@@ -53,11 +53,21 @@ export default function Edit(props) {
             setTitleDate(x);
         } );
     }, []);
+
+    const onChangeAlignment = ( newAlignment ) => {
+        setAttributes( {
+            align: newAlignment === undefined ? 'none' : newAlignment,
+        } );
+    };
     
     return (
                 <div { ...useBlockProps() }>
                     <BlockControls>
                     <Toolbar label="Options">
+                    <ToolbarGroup>
+                        <AlignmentToolbar value={ align }
+                        onChange={ onChangeAlignment } />
+                    </ToolbarGroup>
             <ToolbarButton
                 icon={ formatBold }
                 label="Bold"
