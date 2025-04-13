@@ -5302,17 +5302,7 @@ function rsvpmaker_template_list() {
 
 				$current_template .= '<option value="0">Choose Template</option>';
 
-				$sql = "SELECT *, $wpdb->posts.ID as postID, meta_value as datetime
-
-FROM `" . $wpdb->postmeta . "`
-
-JOIN $wpdb->posts ON " . $wpdb->postmeta . ".post_id = $wpdb->posts.ID AND meta_key='_rsvp_dates'
-
-WHERE meta_value >= '" . get_sql_curdate() . "' AND $wpdb->posts.post_status = 'publish'
-
-ORDER BY meta_value LIMIT 0,100";
-
-				$results = $wpdb->get_results( $sql );
+				$results = get_future_events();
 
 				if ( is_array( $results ) ) {
 
