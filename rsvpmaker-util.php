@@ -5559,6 +5559,7 @@ function rsvpmakers_find_match($post_id, $rsvpmakers = null) {
 function get_rsvpmakers() {
 	global $rsvpmakers;
 	if(empty($rsvpmakers)) {
+		if(defined('RSVPMAKER_DEBUG')) error_log('get_rsvpmakers from transient');
 		$rsvpmakers = get_transient('rsvpmakers');
 		////error_log('rsvpmakers from transient '.sizeof($rsvpmakers).' '.var_export($rsvpmakers,true));
 	}

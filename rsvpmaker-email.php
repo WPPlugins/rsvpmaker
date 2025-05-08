@@ -1606,6 +1606,8 @@ function rsvpmaker_template_inline_test($atts) {
 }
 
 function rsvpmailer_delayed_send($post_id,$user_id,$posthash, $postvars = null, $type='') {
+	if(defined('RSVPMAKER_DEBUG') && RSVPMAKER_DEBUG)
+		error_log('rsvpmailer_delayed_send: '.$post_id.' '.$user_id.' '.$posthash);
 	if(empty($postvars))
 		$postvars = get_post_meta($post_id,'scheduled_send_vars'.$posthash,true);
 	if('pending_post_promo' == $type)
@@ -5679,6 +5681,7 @@ function rsvpmail_latest_post_promo($args = array()) {
 add_action('rsvpmailer_post_promo','rsvpmailer_post_promo_cron');
 
 function rsvpmailer_post_promo_cron() {
+	if(defined('RSVPMAKER_DEBUG')) error_log('rsvpmailer_post_promo_cron function start');
 	global $wpdb;
 	//added date check to avoid resending old entries, even if pending_post_promo was not deleted
 	$promo_id = $wpdb->get_var("SELECT post_id FROM $wpdb->posts JOIN $wpdb->postmeta on $wpdb->posts.ID = $wpdb->postmeta.post_id WHERE meta_key='pending_post_promo' and post_date > DATE_SUB(NOW(), INTERVAL 48 HOUR) ORDER BY post_id DESC ");

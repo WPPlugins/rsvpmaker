@@ -2413,7 +2413,7 @@ function rsvp_report_shortcode( $atts ) {
 
 }
 
-	function rsvp_report() {
+function rsvp_report() {
 
 		global $wpdb, $post, $rsvp_options, $is_rsvp_report;
 		$is_rsvp_report = true;
@@ -2724,7 +2724,7 @@ function rsvp_report_shortcode( $atts ) {
 			}
 
 			if ( isset( $_GET['edit_rsvp'] ) && current_user_can( 'edit_rsvpmakers' ) ) {
-				admin_edit_rsvp( $_GET['edit_rsvp'], $eventid );
+				admin_edit_rsvp( intval($_GET['edit_rsvp']), $eventid );
 			}
 
 			if( !isset( $_GET['rsvp_order'] ) || ( $_GET['rsvp_order'] == 'host' ) )

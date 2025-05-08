@@ -2668,8 +2668,12 @@ class RSVP_Date_Element extends WP_REST_Controller {
 		$formats[] = $atts['end_format'];
 	}
 	$atts['editor'] = 1;
-	$post = get_post($atts['post_id']);
-	$event = get_rsvpmaker_event($atts['post_id']);
+	$post = get_post(intval($atts['post_id']));
+	$event = get_rsvpmaker_event(intval($atts['post_id']));
+	error_log('call to RSVP_Date_Element: '.var_export($atts,true));
+	if(empty($event) || empty($post)) {
+		return;
+	}
 	$post->date = $event->date;
 	$post->enddate = $event->enddate;
 	$post->ts_start = $event->ts_start;
