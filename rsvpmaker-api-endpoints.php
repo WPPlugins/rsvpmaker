@@ -2089,6 +2089,7 @@ class RSVP_Event_Date extends WP_REST_Controller {
 		$status = $upsql = '';
 		$event = get_rsvpmaker_event($event_id);// $wpdb->get_row("SELECT * FROM ".$wpdb->prefix."rsvpmaker_event WHERE event=$event_id");
 		if(!empty($json)) {
+			delete_transient('rsvpmakers');
 			$data = json_decode(trim($json));
 			if(isset($data->date)) //retry submission
 			{

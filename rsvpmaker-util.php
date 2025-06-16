@@ -448,7 +448,7 @@ function get_rsvpmaker_event( $post_id ) {
 		}
 
 	}
-	error_log('get_rsvpmaker_event  '. var_export($row,true));
+
 	return $row;
 
 }
@@ -1420,23 +1420,16 @@ function get_events_by_author( $author, $limit = '', $status = '' ) {
 		$status_sql = " AND post_status='publish' ";
 
 	} else {
-
-		$status_sql = " AND ($wpdb->posts.post_status='publish' OR $wpdb->posts.post_status='draft') ";
-
+		$status_sql = " AND (p.post_status='publish' OR p.post_status='draft') ";
 	}
-	$sql = "SELECT DISTINCT $wpdb->posts.ID as postID, *
-	 FROM " . $wpdb->posts . '
+	$sql = "SELECT * FROM $wpdb->posts p JOIN $table  e ON p.ID =e.event
 
-	 JOIN ' . $table . ' a1 ON ' . $wpdb->posts . ".ID ='.$table.'.event
-
-	 WHERE $wpdb->posts.post_author=$author AND a1.date > '" . get_sql_now() . "' " . $status_sql;
-	$sql .= ' ORDER BY date ';
+	 WHERE p.post_author=$author AND e.date > '" . get_sql_now() . "' " . $status_sql. ' ORDER BY date ';
 	if ( ! empty( $limit ) ) {
 
 		$sql .= ' LIMIT 0,' . $limit . ' ';
 
 	}
-
 	return $wpdb->get_results( $sql );
 
 }
@@ -5562,4 +5555,15 @@ add_filter('query','rsvpmaker_query_memory_check');
 function rsvpmaker_query_memory_check($query) {
 	rsvp_memory_peak_limit(0.95,'query '.$query);
 	return $query;
+}
+
+function rsvpmaker_rewrite_check() {
+	$rewrite = get_option( 'rewrite_rules' );
+	if(isset($rewrite[ 'rsvpmaker/?$']))
+		return true;
+	foreach($rewrite as $key => $value) {
+		if(strpos($key,'rsvpmaker') !== false)
+			return true;
+	}
+return false;
 }

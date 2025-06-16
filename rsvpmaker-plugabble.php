@@ -5117,7 +5117,7 @@ function rsvpmaker_template_list() {
 
 		}
 
-		$results = rsvpmaker_get_templates('',true);
+		$templates = $results = rsvpmaker_get_templates('',true);
 
 		if ( $results ) {
 
