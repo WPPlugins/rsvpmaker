@@ -1672,6 +1672,11 @@ function rsvpmaker_excerpt( $post ) {
 function rsvpmaker_get_future_events( $where_or_atts = '', $limit = 0, $output = OBJECT, $offset_hours = 0 ) {
 
 	global $offset_hours;
+	if(is_numeric($where_or_atts))
+		{
+			$limit = $where_or_atts;
+			$where_or_atts = '';
+		}
 
 	if ( is_array( $where_or_atts ) ) {
 
@@ -1784,6 +1789,7 @@ function rsvpmaker_get_past_events( $where = '', $limit = '', $output = OBJECT )
 		$sql .= ' LIMIT 0,' . $limit . ' ';
 
 	}
+	error_log($sql);
 	return $wpdb->get_results( $sql );
 }
 function get_past_rsvp_events( $where = '', $limit = '', $output = OBJECT ) {
@@ -2384,18 +2390,6 @@ if((isset($_POST['multisite_clean']) || isset($_POST['multisite_remove'])) && cu
 		foreach($sites as $site) {
 
 			printf('<h3>%d %s</h3>',$site->blog_id,$site->domain);
-
-			/*
-
-			if ( isset( $_POST['confirm'] )  && wp_verify_nonce(rsvpmaker_nonce_data('data'),rsvpmaker_nonce_data('key')) ) {
-
-				$wpdb->query( 'DELETE FROM ' . $wpdb->base_prefix . "rsvpmaker WHERE timestamp < '$older' " );
-
-				printf( '<p style="color: red;">Deleting RSVPs older than %s </p>', $older );
-
-			} else {
-
-			*/
 
 				$sql   = 'SELECT * FROM ' . $wpdb->base_prefix.$site->blog_id . "_rsvpmaker_event WHERE date < '$older' ";
 
@@ -5458,7 +5452,7 @@ function rsvpmaker_the_post($post_object, $context = 'post loaded') {
 function rsvpmakers_add($event) {
 	global $rsvpmaker_event;
 	$rsvpmaker_event = $event;
-	if(empty($event->ts_start) || empty($event->ts_start))
+	if(empty($event->ts_start) || empty($event->ts_end))
 		return;
 	if(empty($event->event) && empty($event->ID))
 		return;
@@ -5500,7 +5494,7 @@ function get_rsvpmakers() {
 function save_rsvpmakers() {
 	global $rsvpmakers;
 	if(!empty($rsvpmakers) && is_array($rsvpmakers)) {
-		$rsvpmakers = array_filter($rsvpmakers, function ($ev) { return ($ev->ts_end > time());} );
+		$rsvpmakers = array_filter($rsvpmakers, function ($ev) { return ($ev && !empty($ev->ts_end) && $ev->ts_end > time());} );
 		if(sizeof($rsvpmakers) > 20) {
 			////error_log('rsvpmakers before usort '.var_export($rsvpmakers,true));
 			usort($rsvpmakers, function ($a, $b) { return ($a->ts_start - $b->ts_start);  } );
@@ -5558,12 +5552,14 @@ function rsvpmaker_query_memory_check($query) {
 }
 
 function rsvpmaker_rewrite_check() {
-	$rewrite = get_option( 'rewrite_rules' );
+	$rewrite = get_option( 'rewrite_rules', array() );
 	if(isset($rewrite[ 'rsvpmaker/?$']))
 		return true;
-	foreach($rewrite as $key => $value) {
-		if(strpos($key,'rsvpmaker') !== false)
-			return true;
+	if(is_array($rewrite)){
+		foreach($rewrite as $key => $value) {
+			if(strpos($key,'rsvpmaker') !== false)
+				return true;
+		}
 	}
 return false;
 }

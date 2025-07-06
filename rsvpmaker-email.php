@@ -3650,7 +3650,7 @@ function rsvp_nonpayment_delete($rsvp_id) {
 	$sql = "SELECT * FROM ".$wpdb->prefix."rsvpmaker WHERE id=$rsvp_id";
 	$rsvp = (array) $wpdb->get_row($sql);
 	if(defined('RSVPMAKER_DEBUG')) error_log('nonpayment_delete check '.var_export($row,true));
-	if($rsvp['fee_total'] == $rsvp['amountpaid']) {
+	if(empty($rsvp['fee_total']) || $rsvp['fee_total'] == $rsvp['amountpaid']) {
 		error_log($rsvp['fee_total'].' == '.$rsvp['amountpaid']);
 		return;
 	}
