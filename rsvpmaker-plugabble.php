@@ -4140,6 +4140,9 @@ function rsvp_reminder_activation() {
 
 	}
 
+	if(rsvpmaker_postmark_is_active())
+		return; //we don't want to start rsvpmaker_relay_init_hook
+
 	$active = get_option( 'rsvpmaker_discussion_active' );
 
 	// if stalled, restart email queue process

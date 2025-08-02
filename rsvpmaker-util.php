@@ -1813,7 +1813,7 @@ function get_past_rsvp_events( $where = '', $limit = '', $output = OBJECT ) {
 
 	return $results;
 }
-function get_events_dropdown() {
+function get_events_dropdown($include_drafts = false) {
 	$options = '<optiongroup><optgroup label="' . __( 'Future Events', 'rsvpmaker' ) . '">' . "\n";
 	$future = rsvpmaker_get_future_events();
 	if ( is_array( $future ) ) {
@@ -1828,6 +1828,21 @@ function get_events_dropdown() {
 
 	}
 	$options .= '</optiongroup><optiongroup>' . "\n";
+	if($include_drafts) {
+	$drafts = rsvpmaker_get_future_events( array( 'post_status' => 'draft' ), 50 );
+		if ( is_array( $drafts ) ) {
+		$options .= '<optgroup label="' . __( 'Draft Events', 'rsvpmaker' ) . '">' . "\n";
+			foreach ( $drafts as $event ) {
+				if ( get_post_meta( $event->ID, '_rsvp_on', true ) ) {
+
+					$options .= sprintf( '<option value="%s">%s - %s</option>' . "\n", esc_attr( $event->ID ), esc_html( $event->post_title ), rsvpmaker_date( 'F j, Y', $event->ts_start ) );
+
+				}
+
+			}
+		$options .= '</optiongroup><optiongroup>' . "\n";
+		}
+	}
 	$options .= '<optgroup label="' . __( 'Recent Events', 'rsvpmaker' ) . '">' . "\n";
 	$past = rsvpmaker_get_past_events( '', 50 );
 	if ( is_array( $past ) ) {
