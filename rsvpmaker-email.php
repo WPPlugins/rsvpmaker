@@ -1342,9 +1342,9 @@ function rsvpmailer_submitted($html,$text,$postvars,$post_id,$user_id) {
 	if(!empty($postvars["mailchimp_exclude_rsvp"]))
 	{
 	$event = (int) $postvars["mailchimp_exclude_rsvp"];	
-	$sql = "SELECT * 
-	FROM  `".$wpdb->prefix."rsvpmaker` 
-	WHERE  `event` = ".$event;
+	$sql = $wpdb->prepare("SELECT * 
+	FROM  %i 
+	WHERE  `event` = %d",$wpdb->prefix."rsvpmaker",$event);
 	$results = $wpdb->get_results($sql);
 	if(is_array($results))
 	foreach($results as $row)
@@ -1437,9 +1437,9 @@ $title = 'one of our previous events';
 else {
 $event = (int) $postvars["event"];
 $event_post = get_post($event);
-$sql = "SELECT * 
-FROM  `".$wpdb->prefix."rsvpmaker` 
-WHERE  `event` = ".$event." ORDER BY  `email` ASC";
+$sql = $wpdb->prepare("SELECT * 
+FROM  %i 
+WHERE  `event` = %d ORDER BY  `email` ASC",$wpdb->prefix."rsvpmaker",$event);
 $title = $event_post->post_title;
 }
 $results = $wpdb->get_results($sql);
@@ -1471,8 +1471,8 @@ $t = rsvpmaker_strtotime('-'.$since.' days');
 
 $date = date('Y-m-d',$t);
 
-$sql = "SELECT DISTINCT email 
-FROM  `".$wpdb->prefix."rsvpmaker` WHERE `timestamp` > '$date'";
+$sql = $wpdb->prepare("SELECT DISTINCT email 
+FROM %i WHERE `timestamp` > %s",$wpdb->prefix."rsvpmaker",$date);
 $title = 'one of our previous events';
 
 $results = $wpdb->get_results($sql);
@@ -1605,7 +1605,7 @@ $recipients = array();
 $count = 0;
 foreach($emails as $email)
 	{
-	$sql = $wpdb->prepare( 'SELECT * FROM ' . $wpdb->prefix . 'rsvpmaker WHERE email LIKE %s AND event=%d', $email, $event );
+	$sql = $wpdb->prepare( 'SELECT * FROM %i WHERE email LIKE %s AND event=%d',$wpdb->prefix . 'rsvpmaker', $email, $event );
 	$row = $wpdb->get_row( $sql );
 	if($row && 'exclude' == $rule)
 		continue;
@@ -2580,8 +2580,8 @@ if(isset($_POST['problems']))
 rsvpmaker_admin_heading(__('Unsubscribed and Blocked','rsvpmaker'),__FUNCTION__);
 
 printf('<p>%s</p>',__('If recipients have clicked unsubscribe on a confirmation message or any other message sent directly from RSVPMaker (as opposed to via MailChimp) they will be listed here. You can also track messages that are being blocked by the recipient\'s ISP (not currently automated). You can manually remove emails from this list, but should only do so <strong><em>at the request of the recipient</em></strong>.','rsvpmaker'));
-$sql = "SELECT * FROM $table ORDER BY code, ID DESC";
-$results = $wpdb->get_results($sql);
+
+$results = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i ORDER BY code, ID DESC",$table));
 printf('<form method="post" action="%s">',$action);
 //patchstack fix
 
@@ -3557,7 +3557,7 @@ else
 
 if(!$post_id)
 	return;
-$sql = "SELECT count(*) FROM ".$wpdb->prefix."rsvpmaker WHERE event=$post_id AND yesno=1 ORDER BY id DESC";
+$sql = $wpdb->prepare("SELECT count(*) FROM %i WHERE event=%d AND yesno=1 ORDER BY id DESC",$wpdb->prefix."rsvpmaker",$post_id);
 $total = (int) $wpdb->get_var($sql);
 $rsvp_max = get_post_meta($post_id,'_rsvp_max',true);
 $output = $total.' '.__('signed up so far.','rsvpmaker');
@@ -3656,6 +3656,9 @@ add_action('rsvp_nonpayment_delete','rsvp_nonpayment_delete', 10, 1);
 
 function rsvp_nonpayment_delete($rsvp_id) {
 	return;
+	$rsvp_id = (int) $rsvp_id;
+	if(!$rsvp_id)
+		return;
 	global $post;
 	global $rsvp_options;
 	global $wpdb;
@@ -3667,13 +3670,13 @@ function rsvp_nonpayment_delete($rsvp_id) {
 		return;
 	}
 	if($rsvp['amountpaid'] < 0.01) {
-		$count = $wpdb->get_var("SELECT count(*) FROM ".$wpdb->prefix."rsvpmaker WHERE id=$rsvp_id OR master_rsvp=$rsvp_id");
-		$archive = $wpdb->get_results("SELECT * FROM ".$wpdb->prefix."rsvpmaker WHERE id=$rsvp_id OR master_rsvp=$rsvp_id");
+		$count = $wpdb->get_var($wpdb->prepare("SELECT count(*) FROM %i WHERE id=%d OR master_rsvp=%d",$wpdb->prefix."rsvpmaker",$rsvp_id,$rsvp_id));
+		$archive = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i WHERE id=%d OR master_rsvp=%d",$wpdb->prefix."rsvpmaker",$rsvp_id,$rsvp_id));
 		add_post_meta($rsvp['event'],'_rsvp_archive_'.$rsvp_id,$archive);
-		$event = $wpdb->get_row("SELECT post_title, date FROM ".$wpdb->prefix."rsvpmaker_event WHERE event=".$rsvp['event']);
-		$sql = "SELECT * FROM ".$wpdb->prefix."rsvpmaker WHERE id=$rsvp_id OR master_rsvp=$rsvp_id";
+		$event = $wpdb->get_row($wpdb->prepare("SELECT post_title, date FROM %i WHERE event=%d",$wpdb->prefix."rsvpmaker_event",$rsvp['event']));
+		$sql = $wpdb->prepare("SELECT * FROM %i WHERE id=%d OR master_rsvp=%d",$wpdb->prefix."rsvpmaker",$rsvp_id,$rsvp_id);
 		add_post_meta($rsvp['event'],'rsvpmaker_unpaid',$wpdb->get_results($sql));
-		$sql = "DELETE FROM ".$wpdb->prefix."rsvpmaker WHERE id=$rsvp_id OR master_rsvp=$rsvp_id";
+		$sql = $wpdb->prepare("DELETE FROM %i WHERE id=%d OR master_rsvp=%d",$wpdb->prefix."rsvpmaker",$rsvp_id,$rsvp_id);
 		$wpdb->query($sql);
 		$mail['to'] = $mail['from'] = get_option('admin_email');
 		$mail['subject'] = "RSVP Deleted for Nonpayment ".$event->post_title.' '.$event->date;
@@ -3681,7 +3684,7 @@ function rsvp_nonpayment_delete($rsvp_id) {
 		rsvpmailer($mail);
 	} else {
 		//paid something, but not enough
-		$sql = "SELECT * FROM ".$wpdb->prefix."rsvpmaker WHERE id=$rsvp_id OR master_rsvp=$rsvp_id";
+		$sql = $wpdb->prepare("SELECT * FROM %i WHERE id=%d OR master_rsvp=%d",$wpdb->prefix."rsvpmaker",$rsvp_id,$rsvp_id);
 		add_post_meta($rsvp['event'],'rsvpmaker_unpaid',$wpdb->get_results($sql)); //preserve option of restoring record
 		$snapshot = get_post_meta($rsvp['event'],'_rsvp_snapshot_'.$rsvp['id'].'_'.$rsvp['amountpaid'],true); //snapshot from when rsvp was fully paid
 		if($snapshot) {
@@ -3707,7 +3710,7 @@ return;
 global $post;
 global $rsvp_options;
 global $wpdb;
-$sql = "SELECT * FROM ".$wpdb->prefix."rsvpmaker WHERE id=$rsvp_id";
+$sql = $wpdb->prepare("SELECT * FROM %i WHERE id=%d",$wpdb->prefix."rsvpmaker",$rsvp_id);
 $rsvp = (array) $wpdb->get_row($sql);
 $post = get_post($rsvp['event']);
 $rsvpdata = unserialize($rsvp['details']);
@@ -3874,7 +3877,7 @@ function rsvpmailer_template_preview() {
 	if(isset($_GET['preview_broadcast_in_template'])) {
 		$template = (int) $_GET['preview_broadcast_in_template'];
 		$title = 'Demo: Broadcast Email Message';
-		$id = $wpdb->get_var("SELECT ID FROM $wpdb->posts WHERE post_title='$title' ");
+		$id = $wpdb->get_var($wpdb->prepare("SELECT ID FROM %i WHERE post_title=%s",$wpdb->posts,$title));
 		if(!$id) {
 			$postarray['post_title'] = $title;
 			$postarray['post_status'] = 'publish';
@@ -3912,7 +3915,7 @@ function rsvpmailer_template_preview() {
 		global $rsvp_options;
 		$template = (int) $_GET['preview_confirmation_in_template'];
 		$title = 'RSVP YES for Demo Event Confirmation on April 1';
-		$id = $wpdb->get_var("SELECT ID FROM $wpdb->posts WHERE post_title='$title' ");
+		$id = $wpdb->get_var($wpdb->prepare("SELECT ID FROM %i WHERE post_title=%s",$wpdb->posts,$title));
 		if(!$id || isset($_GET['reset'])) {
 			$postarray['post_title'] = $title;
 			$postarray['post_status'] = 'publish';
@@ -4919,7 +4922,7 @@ function rsvpmaker_guestlist_nextprev($start) {
 	global $wpdb;
 	$table = rsvpmaker_guest_list_table();
 	$table_meta = $table.'_meta';
-	$count = $wpdb->get_var("SELECT count(*) FROM $table");
+	$count = $wpdb->get_var($wpdb->prepare("SELECT count(*) FROM %i",$table));
 	if($count < 500)
 		return '';
 	$next = ($count > $start + 500) ? sprintf('<a href="%s">Next</a>',admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_guest_list&start='.($start + 500))) : '';
@@ -4957,8 +4960,8 @@ function rsvpmail_csv_export() {
 	$table = rsvpmaker_guest_list_table();
 	$table_meta = $table.'_meta';
 
-	$sql = 'SELECT email,first_name,last_name,active, meta_value as segment, meta_key FROM ' . $table . " LEFT JOIN ".$table_meta." ON `$table`.id = `$table_meta`.guest_id ORDER BY email";
-	$results = $wpdb->get_results( $sql, ARRAY_A );
+
+	$results = $wpdb->get_results( $wpdb->prepare("SELECT email,first_name,last_name,active, meta_value as segment, meta_key FROM %i t LEFT JOIN %i meta ON t.id = meta.guest_id ORDER BY email",$table,$table_meta), ARRAY_A );
 	foreach($results as $row) {
 		$meta_key = array_pop($row);
 		if($meta_key != 'segment')
@@ -4974,13 +4977,14 @@ function rsvpmail_csv_export() {
 
 function get_rsvpmaker_guest_list($start = 0, $limit = false, $active = 1, $search = '') {
 	global $wpdb;
-    $table = rsvpmaker_guest_list_table();
-    $table_meta = $table.'_meta';
-    $blocked_list = $wpdb->prefix . "rsvpmailer_blocked";
+    $params = array();
+	$table = rsvpmaker_guest_list_table();
+    $params[] = $table;
+    $params[] = $table.'_meta';
+    $params[] = $wpdb->prefix . "rsvpmailer_blocked";
 
     // build prepared WHERE clauses and params
     $where_clauses = array();
-    $params = array();
 
     if ( $active ) {
         $where_clauses[] = 't.active = %d';
@@ -5005,22 +5009,19 @@ function get_rsvpmaker_guest_list($start = 0, $limit = false, $active = 1, $sear
 
     $sql = "
         SELECT t.*, t.email AS user_email, m.meta_value AS segment
-        FROM {$table} AS t
-        LEFT JOIN {$table_meta} AS m ON t.id = m.guest_id
-        LEFT JOIN {$blocked_list} AS b ON t.email = b.email
+        FROM %i AS t
+        LEFT JOIN %i AS m ON t.id = m.guest_id
+        LEFT JOIN %i AS b ON t.email = b.email
         {$where_sql}
         ORDER BY t.email
     ";
 
-    if ( ! empty( $params ) ) {
-        $sql = $wpdb->prepare( $sql, $params );
-    }
 	if($limit) {
 		$start = intval($start);
 		$limit = intval($limit);
 		$sql .= " LIMIT $start, $limit";
 	}
-	$results = $wpdb->get_results($sql);
+	$results = $wpdb->get_results($wpdb->prepare( $sql, $params ));
 	foreach($results as $row) {
 		if(empty($returnarray[$row->email]))
 			$returnarray[$row->email] = $row;
@@ -5046,8 +5047,8 @@ function rsvpmail_confirm_email($e) {
 	if(rsvpmail_contains_email($e)) {
 		global $wpdb;
 		$table = rsvpmaker_guest_list_table();
-		$sql = "UPDATE $table SET active=1 WHERE email='$e' ";
-		$wpdb->query($sql);	
+
+		$wpdb->query($wpdb->prepare("UPDATE %i SET active=1 WHERE email=%s ",$table,$e));	
 	}
 }
 
@@ -5055,7 +5056,7 @@ function rsvpmaker_guest_list_lookup_by_email ($email) {
 	$email = trim(strtolower($email));
 	global $wpdb;
 	$table = rsvpmaker_guest_list_table();
-	$sql = "SELECT * FROM $table WHERE email='$email' ";
+	$sql = $wpdb->prepare("SELECT * FROM %i WHERE email=%s ",$table, $email);
 	return $wpdb->get_row($sql);
 }
 
@@ -5067,7 +5068,7 @@ function rsvpmaker_guest_list_add($email, $first_name = '', $last_name='', $segm
 	$output = '';
 	$id = $exists = $confirmed = 0;
 	$table = rsvpmaker_guest_list_table();
-	$sql = $wpdb->prepare("SELECT * FROM $table where email LIKE %s",$email);
+	$sql = $wpdb->prepare("SELECT * FROM %i where email LIKE %s",$table,$email);
 	$row = $wpdb->get_row($sql);
 	if($row) {
 		$exists = $id = $row->id;
@@ -5084,7 +5085,7 @@ function rsvpmaker_guest_list_add($email, $first_name = '', $last_name='', $segm
 		$id = $wpdb->insert_id;
 	}
 	if($id && !empty($segment)) {
-		$sql = $wpdb->prepare("SELECT * from ".$table."_meta WHERE guest_id=%d AND meta_key='segment' AND meta_value=%s",$id,$segment);
+		$sql = $wpdb->prepare("SELECT * from %i WHERE guest_id=%d AND meta_key='segment' AND meta_value=%s",$table."_meta",$id,$segment);
 		$row = $wpdb->get_row($sql);
 		if(!$row) {
 			$add = array('guest_id'=>$id,'meta_key'=>'segment','meta_value'=>$segment);
@@ -5118,9 +5119,9 @@ function rsvpmaker_add_contact_segment($id, $segment='') {
 	global $wpdb;
 	$table = rsvpmaker_guest_list_table();
 	if($id && !empty($segment)) {
-		$sql = "select * from ".$table."_meta where guest_id='$id' and meta_key='segment' and meta_value='$segment' ";
+		$sql = $wpdb->prepare("select * from %i where guest_id=%d and meta_key='segment' and meta_value=%s ",$table."_meta",$id,$segment);
 		if(!$wpdb->get_row($sql)) {
-			$sql = "insert into ".$table."_meta SET guest_id='$id', meta_key='segment', meta_value='$segment' ";
+			$sql = $wpdb->prepare("insert into %i SET guest_id=%d, meta_key='segment', meta_value=%s ",$table."_meta",$id,$segment);
 			$wpdb->query($sql);	
 		}
 	}
@@ -5158,12 +5159,12 @@ function rsvpmaker_guest_list() {
 
 	$mailpoet_table = $wpdb->prefix.'mailpoet_subscribers';
 
-	$totalcount = $wpdb->get_var('SELECT count(*) from '.$table);
+	$totalcount = $wpdb->get_var($wpdb->prepare('SELECT count(*) from %i',$table));
 	$active_list = get_rsvpmaker_guest_list();
 	$activecount = sizeof($active_list);
 
 	if(isset($_GET['latest'])) {
-		$results = $wpdb->get_results("SELECT * FROM $table ORDER BY id DESC LIMIT 0, 100");// 
+		$results = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i ORDER BY id DESC LIMIT 0, 100",$table));// 
 		foreach($results as $row)
 		{
 			print_r($row);
@@ -5172,7 +5173,7 @@ function rsvpmaker_guest_list() {
 	}
 
 	if(isset($_GET['testlist'])) {
-		$wpdb->query("DELETE FROM $table where email LIKE '%example.com' ");
+		$wpdb->query($wpdb->prepare("DELETE FROM %i where email LIKE '%example.com' ",$table));
 		echo '<div class="notice"><p>Resending email requesting confirmation</p></div>';
 		for($i = 1; $i < 10000; $i++) {
 			rsvpmaker_guest_list_add('test'.$i.'@localhost.com', 'Testy '.$i,'Tester');
@@ -5222,14 +5223,14 @@ function rsvpmaker_guest_list() {
 		if(isset($_POST['unsegment'])) {
 			$metatable = $table.'_meta';
 			foreach($_POST['unsegment'] as $id => $segment) {
-				$sql = $wpdb->prepare("delete from $metatable where guest_id=%d AND meta_key='segment' AND meta_value=%s",$id,$segment);
+				$sql = $wpdb->prepare("delete from %i where guest_id=%d AND meta_key='segment' AND meta_value=%s",$metatable,$id,$segment);
 				$wpdb->query($sql);
 			}
 		}
 		if(isset($_POST['mailpoet'])) {
 			$segment = sanitize_text_field($_POST['segment']);
-			$sql = "SELECT * FROM $mailpoet_table WHERE status='subscribed' ";
-			$results = $wpdb->get_results($sql);
+			
+			$results = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i WHERE status='subscribed' ",$mailpoet_table));
 			if($results) {
 				printf('<p>Importing %s confirmed subscribers from MailPoet</p>',sizeof($results));
 				foreach($results as $index => $row) {
@@ -5243,8 +5244,8 @@ function rsvpmaker_guest_list() {
 			echo '<div class="notice"><p>Deleting selected emails</p></div>';
 			foreach($_POST['delete'] as $id) {
 				if(is_numeric($id)) {
-					$sql = "delete from $table where id = ".intval($id);
-					$wpdb->query($sql);	
+					
+					$wpdb->query($wpdb->prepare("delete from %i where id = %d",$table,$id));	
 				}
 			}
 		}
@@ -5256,8 +5257,8 @@ function rsvpmaker_guest_list() {
 			$mail['fromname'] = get_option('blogname');
 			$mail['subject'] = 'Please confirm your subscription to the email list for '.$mail['fromname'];
 			foreach($_POST['resend'] as $id) {
-				$sql = "select email from $table where id = ".intval($id);
-				$mail['to'] = $wpdb->get_var($sql);
+				
+				$mail['to'] = $wpdb->get_var($wpdb->prepare("select email from %i where id = %d",$table,$id));
 				$confirm = site_url('?rsvpmail_subscribe='.$mail['to']);
 				$mail['html'] = "<p>We have your email list signup on file but need confirmation before we can add you to our active list.</p>";
 				$mail['html'] .= sprintf('<p>Please <a href="%s">confirm your subscription</a> to the email list.</p><p>Follow this link to confirm<br><a href="%s">%s</a></p><p>If you did not initiate a subscription request, please ignore this note and accept our apologies.</p>',$confirm,$confirm,$confirm);
@@ -5279,12 +5280,12 @@ function rsvpmaker_guest_list() {
 	}
 
 	if(isset($_POST['edit_email']) && rsvpmaker_verify_nonce()) {
-		$sql = $wpdb->prepare("update $table set email=%s, first_name=%s,last_name=%s WHERE id=%d",sanitize_text_field($_POST['edit_email']),sanitize_text_field($_POST['first_name']),sanitize_text_field($_POST['last_name']),intval($_POST['id']));
+		$sql = $wpdb->prepare("update %i set email=%s, first_name=%s,last_name=%s WHERE id=%d",$table,sanitize_text_field($_POST['edit_email']),sanitize_text_field($_POST['first_name']),sanitize_text_field($_POST['last_name']),intval($_POST['id']));
 		$wpdb->query($sql);
 	}
 
 	if(isset($_GET['edit'])) {
-		$row = $wpdb->get_row("select * from $table where id=".intval($_GET['edit']));
+		$row = $wpdb->get_row($wpdb->prepare("select * from %i where id=%d",$table,$_GET['edit']));
 		printf('<form method="post" action="%s">',admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_guest_list'));
 		//patchstack fix
 		printf('<div>Email</div><div><input type="text" name="edit_email" value="%s"> ></div><div>First Name</div><div><input type="text" name="first_name" value="%s"></div><div>Last Name</div><div><input type="text" name="last_name" value="%s"></div><input type="hidden" name="id" value="%d"> </p>',esc_attr($row->email),esc_attr($row->first_name),esc_attr($row->last_name),$row->id);
@@ -5313,8 +5314,8 @@ function rsvpmaker_guest_list() {
 		printf('<li>%s: One contact per line with email, first name, last name (separated with commas or tabs)<br><textarea name="emailtextarea" rows="3" cols="80" placeholder="email@example.com,First Name,Last Name" /></textarea></li>',__('Copy-Paste','rsvpmaker'));
 		echo '</ol>';
 
-		$sql = "SHOW TABLES LIKE '$mailpoet_table' ";
-		if($wpdb->get_var($sql))
+		
+		if($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s ",$mailpoet_table)))
 			printf('<p><input type="checkbox" name="mailpoet" value="1" /> %s</p>',__('Import MailPoet subscriber list','rsvpmaker'));
 		printf('<p>List segment (optional): <select name="segment">%s</select>.</p>',$segment_options);
 	submit_button();
@@ -5329,7 +5330,7 @@ function rsvpmaker_guest_list() {
 		$start = (isset($_GET['start'])) ? intval($_GET['start']) : 0;
 		$search = (isset($_GET['s'])) ? sanitize_text_field($_GET['s']) : '';
 		if(isset($_GET['unconfirmed']))
-			$list = $wpdb->get_results("SELECT * from $table WHERE active=0");
+			$list = $wpdb->get_results($wpdb->prepare("SELECT * from %i WHERE active=0",$table));
 		elseif(isset($_GET['segment_list'])) {
 			$segment_list = sanitize_text_field($_GET['segment_list']);
 			$list = get_rsvpmaker_email_segment($segment_list);
@@ -5443,19 +5444,19 @@ function rsvpmaker_email_upload_to_array($segment = '') {
 function rsvpmaker_email_to_name($to) {
 	$name = '';
 	global $wpdb;
-	$sql = "select display_name from $wpdb->users WHERE user_email LIKE '$to' ";
+	$sql = $wpdb->prepare("select display_name from %i WHERE user_email LIKE %s ",$wpdb->users,$to);
 	$name .= $wpdb->get_var($sql);
 	if(!empty($name)) {
 		return $name;
 	}
-	$sql = "select * from ".$wpdb->prefix."rsvpmaker WHERE email LIKE '$to' ";
+	$sql = $wpdb->prepare("select * from %i WHERE email LIKE %s ",$wpdb->prefix."rsvpmaker",$to);
 	$row = $wpdb->get_row($sql);
 	if(!empty($row->first) || !empty($row->last)) {
 		$name .= $row->first.' '.$row->last;
 		return $name;
 	}
 	$table = rsvpmaker_guest_list_table();
-	$sql = "select * from $table WHERE email LIKE '$to' ";
+	$sql = $wpdb->prepare("select * from %i WHERE email LIKE %s ",$table,$to);
 	$row = $wpdb->get_row($sql);
 	if(!empty($row->first_name) || !empty($row->last_name)) {
 		$name = $row->first_name.' '.$row->last_name;
@@ -5486,15 +5487,15 @@ function rsvpmaker_on_guest_email_list($email, $checkuserlist = true) {
 	global $wpdb;
 	if($checkuserlist)
 	{
-		$sql = "select ID from $wpdb->users WHERE user_email LIKE '$email' ";
+		$sql = $wpdb->prepare("select ID from %i WHERE user_email LIKE %s ",$wpdb->users,$email);
 		$id = $wpdb->get_var($sql);
 		if($id) {
 			return true;
 		}	
 	}
 	$table = rsvpmaker_guest_list_table();
-	$sql = "select * from $table WHERE email LIKE '$email' ";
-	return $wpdb->get_row($sql);
+	
+	return $wpdb->get_row($wpdb->prepare("select * from %i WHERE email LIKE %s ",$table,$email));
 }
 
 function rsvpmaker_emailpostorposts($atts) {
