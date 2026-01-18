@@ -238,7 +238,7 @@ function qckply_form_demo_rsvpmaker_content($settings) {
         printf('<p>Keep Event: <input type="checkbox" name="demo_rsvpmakers[]" value="%s" checked="checked" /> %s </p>',intval($r),esc_html($event->post_title));
     }
     }
-    $events_dropdown = get_events_dropdown (true);//events dropdown including drafts
+    $events_dropdown = rsvpmaker_get_events_dropdown (true, false);//events dropdown including drafts
     for($i = 0; $i < 10; $i++) {
     $classAndID = ($i > 0) ? ' class="hidden_item rsvpmaker" id="rsvpmaker_'.$i.'" ' : ' class="rsvpmaker" id="rsvpmaker_'.$i.'" ';
     printf('<p%s><label>Demo Event</label> <select class="select_with_hidden" name="demo_rsvpmakers[]">%s</select></p>'."\n",wp_kses($classAndID, qckply_kses_allowed()),'<option value="">Choose Event</option>'.wp_kses($events_dropdown, qckply_kses_allowed()));

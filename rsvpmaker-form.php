@@ -331,7 +331,9 @@ function rsvp_form_guests( $atts, $content = '' ) {
 	}
 	$output = '<input type="hidden" id="max_guests" value="' . $max_guests . '" />'."\n";
 
-	$output .= '<div class="guest_blank" id="guest_blank_template" style="display:none"><p><strong># ###</strong></p>' . $shared . $content . '</div>';// fields shared from master form, plus added fields
+	//$template_content = preg_replace('/\[[^\]^a-zA-Z]*\]/', '[###]', $shared . $content);
+	//echo "\n".htmlentities($template_content)."\n";
+	$output .= '<div class="guest_blank" id="guest_blank_template" style="display:none"><p><strong># ###</strong></p>' .$shared . $content. '</div>';// fields shared from master form, plus added fields
 
 	$count = 1; // reserve 0 for host
 

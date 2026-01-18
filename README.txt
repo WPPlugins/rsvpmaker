@@ -8,7 +8,7 @@ License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 5.6
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 11.7.3
+Stable tag: 11.7.4
 
 Event and email marketing. Register guests and collect payment by PayPal or Stripe. Send invitations and newsletters.
 
@@ -33,6 +33,8 @@ Use RSVPMaker to:
 ## Creating and Managing Events
 
 RSVPMaker events are created and edited just like blog posts in the WordPress editor, with the addition of parameters like event date (so the items can be listed chronologically and displayed on a calendar grid).
+
+Explore the editing experience with this [WordPress Playground demo](https://playground.wordpress.net/?blueprint-url=https%3A%2F%2Fquickplayground.com%2Fwp-json%2Fquickplayground%2Fv1%2Fblueprint%2Frsvpmaker_editing%3Fx%3D1768757330%26user_id%3D1%252) (created using the author's Quick Playground plugin)
 
 You can use RSVPMaker for event announcements, or turn on the Collect RSVPs function and set additional options for sending email notifications, customizing confirmation and reminder messages, and setting a price or prices if you will be requesting online payments via PayPal.
 
@@ -128,6 +130,10 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
     Stripe and MailChimp under the license of their creators.
 
 == Changelog ==
+
+= 11.7.4 =
+
+* Fix for the guest list controls
 
 = 11.7.3 =
 

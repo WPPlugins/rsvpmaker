@@ -47,8 +47,8 @@ if($('#formvars')) {
 	let first;
 	let last;
 	var blank = $('#guest_blank_template').html();
+	console.log('guest_blank_template',blank);
 	$('#guest_blank_template').remove();
-	console.log('initial blank',blank);
 	let newcount;
 	let guestline = '';
 	console.log('starting guestcount',guestcount);
@@ -68,9 +68,10 @@ if($('#formvars')) {
 			while(guestcount < newcount) {
 			guestcount++;
 			guestline = '<div class="guest_blank" id="guest_blank_'+guestcount+'">' +
-				blank.replace(/\[\]/g,'['+guestcount+']').replace('###',guestcount).replace(/\[first\][^\>]+value="/,'$&Guest '+guestcount).replace(/\[last\][^\>]+value="/,'$&'+last) +
+				blank.replace(/\[2\]/g,'['+guestcount+']').replace('###',guestcount).replace(/\[first\][^\>]+value="/,'$&Guest '+guestcount).replace(/\[last\][^\>]+value="/,'$&'+last) +
 				'</div>';
 			$('#guest_section').append(guestline);
+			console.log('guestline',guestline);
 			}
 		}
 		else if (newcount < guestcount) {
