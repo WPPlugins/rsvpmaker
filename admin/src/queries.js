@@ -1,9 +1,24 @@
-import React, {useState} from "react"
-import apiClient from './http-common.js';
+import React, {useState, useEffect} from "react"
+import { createConfiguredAxios } from './http-common.js';
 import {useQuery, useMutation, useQueryClient} from 'react-query';
+import { useSelect } from '@wordpress/data';
+import apiFetch from '@wordpress/api-fetch';
+import { __ } from '@wordpress/i18n';
 
 export function useOptions(tab = '') {
+    const rsvpmaker_rest = useSelect( ( select ) => {
+    const rs = select( 'rsvpmaker' );
+    if(!rs)
+    {
+        
+        return {};
+    }
+    const rsvpmaker_rest = rs.getSettings();
+    return rsvpmaker_rest;
+    } );
+
     function fetchOptions(queryobj) {
+        const apiClient = createConfiguredAxios( rsvpmaker_rest );
         const queryjoin = (rsvpmaker_rest.rest_url.includes('?')) ? '&' : '?';
         return apiClient.get('rsvp_options'+queryjoin+'tab='+tab);
     }
@@ -16,8 +31,19 @@ export function useOptions(tab = '') {
 
 export function useOptionsMutation(setChanges,makeNotification) {
     const queryClient = useQueryClient();
+    const rsvpmaker_rest = useSelect( ( select ) => {
+    const rs = select( 'rsvpmaker' );
+    if(!rs)
+    {
+        
+        return {};
+    }
+    const rsvpmaker_rest = rs.getSettings();
+    return rsvpmaker_rest;
+    } );
 
     async function updateOption (option) {
+        const apiClient = createConfiguredAxios( rsvpmaker_rest );
         return await apiClient.post('rsvp_options', option);
     }
     
@@ -60,7 +86,19 @@ export function useOptionsMutation(setChanges,makeNotification) {
 }
 
 export function useRSVPDate(eventID) {
+    const rsvpmaker_rest = useSelect( ( select ) => {
+    const rs = select( 'rsvpmaker' );
+    if(!rs)
+    {
+        
+        return {};
+    }
+    const rsvpmaker_rest = rs.getSettings();
+    return rsvpmaker_rest;
+    } );
+
     function fetchRSVPDate(queryobj) {
+        const apiClient = createConfiguredAxios( rsvpmaker_rest );
         const queryjoin = (rsvpmaker_rest.rest_url.includes('?')) ? '&' : '?';
         return apiClient.get('rsvp_event_date'+queryjoin+'event_id='+eventID);
     }
@@ -72,7 +110,19 @@ export function useRSVPDate(eventID) {
 }
 
 export function useCopyDefaults() {
+    const rsvpmaker_rest = useSelect( ( select ) => {
+    const rs = select( 'rsvpmaker' );
+    if(!rs)
+    {
+        
+        return {};
+    }
+    const rsvpmaker_rest = rs.getSettings();
+    return rsvpmaker_rest;
+    } );
+
     function fetchCopyDefaults(queryobj) {
+        const apiClient = createConfiguredAxios( rsvpmaker_rest );
         return apiClient.get('copy_defaults');
     }
     return useQuery([], fetchCopyDefaults, { enabled: true, retry: 2, onSuccess: (data, error, variables, context) => {
@@ -87,8 +137,19 @@ export function useRSVPDateMutation(eventID) {
     const queryClient = useQueryClient();
     console.log('useRSVPDateMutation called with');
     console.log('useRSVPDateMutation queryClient',queryClient);
+    const rsvpmaker_rest = useSelect( ( select ) => {
+    const rs = select( 'rsvpmaker' );
+    if(!rs)
+    {
+        
+        return {};
+    }
+    const rsvpmaker_rest = rs.getSettings();
+    return rsvpmaker_rest;
+    } );
 
     async function updateDate (update) {
+        const apiClient = createConfiguredAxios( rsvpmaker_rest );
         const queryjoin = (rsvpmaker_rest.rest_url.includes('?')) ? '&' : '?';
         return await apiClient.post('rsvp_event_date'+queryjoin+'event_id='+eventID, update);
     }
@@ -135,3 +196,60 @@ export function useRSVPDateMutation(eventID) {
     }
 )
 }
+
+export function useFutureDateOptions (prefix = [{label: __('Choose event'),value: ''},{label: __('Next event'),value: 'next'},{label: __('Next event - RSVP on'),value: 'nextrsvp'}]) {
+    const [rsvpupcoming, setRsvpupcoming] = useState(prefix);
+    useEffect(() => {
+    apiFetch( {path: 'rsvpmaker/v1/future'} ).then( events => {
+        const upcoming = [...rsvpupcoming];
+        if(Array.isArray(events)) {
+            events.map( function(event) { if(event.ID) { var title = (event.neatdate) ? event.post_title+' - '+event.neatdate : event.post_title; upcoming.push({value: event.ID, label: title }) } } );
+        }
+        else {
+            var eventsarray = Object.values(events);
+            eventsarray.map( function(event) { if(event.ID) { var title = (event.date) ? event.post_title+' - '+event.date : event.post_title; upcoming.push({value: event.ID, label: title }) } } );
+            }
+        setRsvpupcoming(upcoming);
+    }).catch(err => {
+        console.log(err);
+    });
+    },[]);
+    return rsvpupcoming;
+}
+
+export function useRsvpTypesOptions () {
+    const [rsvptypes, setRsvptypes] = useState([{value: '', label: 'None selected (optional)'}]);
+    useEffect(() => {
+    apiFetch( {path: 'rsvpmaker/v1/types'} ).then( types => {
+        if(Array.isArray(types))
+                types.map( function(type) { if(type.slug && type.name) rsvptypes.push({value: type.slug, label: type.name }) } );
+            else {
+                var typesarray = Object.values(types);
+                typesarray.map( function(type) { if(type.slug && type.name) rsvptypes.push({value: type.slug, label: type.name }) } );
+            setRsvptypes(rsvptypes);
+            }
+    }).catch(err => {
+        console.log(err);
+    });
+},[]);
+    return rsvptypes;
+}
+
+export function useRsvpAuthorsOptions () {
+    const [rsvpauthors, setRsvpauthors] = useState([{value: '', label: __('Any')}]);
+    useEffect(() => {
+    apiFetch( {path: 'rsvpmaker/v1/authors'} ).then( types => {
+	if(Array.isArray(authors))
+			authors.map( function(author) { if(author.ID && author.name) rsvpauthors.push({value: author.ID, label: author.name }) } );
+		else {
+			authors = Object.values(authors);
+			authors.map( function(author) { if(author.ID && author.name) rsvpauthors.push({value: author.ID, label: author.name }) } );
+		}
+        setRsvpauthors(rsvpauthors);
+    }).catch(err => {
+        console.log(err);
+    });
+},[]);
+    return rsvptypes;
+}
+

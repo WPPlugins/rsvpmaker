@@ -1,17 +1,6 @@
-/**
- * Retrieves the translation of text.
- *
- * @see https://developer.wordpress.org/block-editor/reference-guides/packages/packages-i18n/
- */
-import { __ } from '@wordpress/i18n';
-
-/**
- * React hook that is used to mark the block wrapper element.
- * It provides all the necessary props like the class name.
- *
- * @see https://developer.wordpress.org/block-editor/reference-guides/packages/packages-block-editor/#useblockprops
- */
-import { useBlockProps } from '@wordpress/block-editor';
+const { __ } = wp.i18n;
+const { TextControl } = wp.components;
+const {useBlockProps} = wp.blockEditor;
 
 /**
  * Lets webpack process CSS, SASS or SCSS files referenced in JavaScript files.
@@ -29,10 +18,26 @@ import './editor.scss';
  *
  * @return {WPElement} Element to render.
  */
-export default function Edit() {
-	return (
-		<p { ...useBlockProps() }>
-			{ __( 'Admin – hello from the editor!', 'admin' ) }
-		</p>
-	);
+export default function Edit(props) {
+	const blockProps = useBlockProps({ className: props.className });
+	const { attributes: { text }, setAttributes, isSelected } = props;
+			
+		if(isSelected)
+		return (
+			<div {...blockProps}>
+	<TextControl
+        label={ __( 'Text', 'rsvpmaker' ) }
+        value={ text }
+        onChange={ ( text ) => setAttributes( { text } ) }
+    />	
+	<p class="dashicons-before dashicons-welcome-write-blog"><em>(Not shown on front end. Delete from finished post)</em></p>
+				</div>
+			);
+		
+		return (
+			<div {...blockProps}>
+				<p class="dashicons-before dashicons-welcome-write-blog">{text} <em>(Placeholder: Not shown on front end)</em></p>
+				</div>
+			);
+
 }

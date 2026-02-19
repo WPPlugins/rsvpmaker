@@ -46,7 +46,7 @@ class RSVPMaker_Listing_Controller extends WP_REST_Controller {
 		if ( ! empty( $_GET['nonce'] ) && ! wp_verify_nonce( sanitize_text_field($_GET['nonce']), 'rsvpmaker_api' ) ) {
 			return new WP_Error( 'unauthorized', 'Invalid nonce', array( 'status' => 401 ) );
 		}
-	rsvpmaker_debug_log($_SERVER['SERVER_NAME'].' '.$_SERVER['REQUEST_URI'],'rsvpmaker_api');
+		rsvpmaker_debug_log($_SERVER['SERVER_NAME'].' '.$_SERVER['REQUEST_URI'],'rsvpmaker_api');
 
 		$events = rsvpmaker_get_future_events(null,15);
 
@@ -57,7 +57,7 @@ class RSVPMaker_Listing_Controller extends WP_REST_Controller {
 		}
 		foreach($events as $index => $post) {
 			$events[$index]->permalink = get_permalink($post->ID);
-			$events[$index]->neatdate = rsvpmaker_date( $rsvp_options['long_date'], intval( $post->ts_start ) );
+			$events[$index]->neatdate = rsvpmaker_date( $rsvp_options['long_date'], $post->ts_start);
 		}
 
 		return new WP_REST_Response( $events, 200 );
@@ -1259,14 +1259,22 @@ class RSVPMaker_Preview extends WP_REST_Controller {
 
 	public function get_items( $request ) {
 		rsvpmaker_debug_log($_SERVER['SERVER_NAME'].' '.$_SERVER['REQUEST_URI'],'rsvpmaker_api');
+		$attributes = $_GET;
+		$attributes['server'] = true;
+
+		if('one' == $request['block'])
+			return new WP_REST_Response( rsvpmaker_one($attributes), 200 );
+		if('eventslisting' == $request['block'])
+			return new WP_REST_Response( rsvpmaker_event_listing($attributes), 200 );
 		if('next-events' == $request['block'])
-			return new WP_REST_Response( rsvpmaker_next_rsvps($_GET), 200 );
+			return new WP_REST_Response( rsvpmaker_next_rsvps($attributes), 200 );
 		if('schedule' == $request['block'])
-			return new WP_REST_Response( rsvpmaker_daily_schedule($_GET), 200 );
-		if('future-rsvp-links' == $request['block'])
-			return new WP_REST_Response( future-rsvp-links($_GET), 200 );
+			return new WP_REST_Response( rsvpmaker_daily_schedule($attributes), 200 );
+		if('future-rsvp-links' == $request['block']) {
+			return new WP_REST_Response( future_rsvp_links($attributes), 200 );
+		}
 		if('emailpostorposts' == $request['block'])
-			return new WP_REST_Response( rsvpmaker_emailpostorposts($_GET), 200 );
+			return new WP_REST_Response( rsvpmaker_emailpostorposts($attributes), 200 );
 	}
 }
 

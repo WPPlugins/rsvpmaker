@@ -10,11 +10,11 @@
 * Requires at least: 5.2
 * License:           GPL v2 or later
 * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
-* Version: 11.7.6
+* Version: 11.8
 */
 
 function get_rsvpversion() {
-	return '11.7.6';
+	return '11.8';
 }
 
 global $wp_version;
@@ -938,53 +938,3 @@ function rsvpautog( $content ) {
 
 }
 
-function rsvpmaker_server_block_render() {
-
-	if ( wp_is_json_request() ) {
-
-		return;
-	}
-
-	register_block_type( 'rsvpmaker/event', array( 'render_callback' => 'rsvpmaker_one' ) );
-
-	//register_block_type( 'rsvpmaker/upcoming', array( 'render_callback' => 'rsvpmaker_upcoming' ) );
-
-	register_block_type( 'rsvpmaker/stripecharge', array( 'render_callback' => 'rsvpmaker_stripecharge' ) );
-
-	register_block_type( 'rsvpmaker/paypal', array( 'render_callback' => 'rsvpmaker_paypay_button_embed' ) );
-
-	register_block_type( 'rsvpmaker/limited', array( 'render_callback' => 'rsvpmaker_limited_time' ) );
-
-	register_block_type( 'rsvpmaker/formfield', array( 'render_callback' => 'rsvp_form_text' ) );
-
-	register_block_type( 'rsvpmaker/formtextarea', array( 'render_callback' => 'rsvp_form_textarea' ) );
-
-	register_block_type( 'rsvpmaker/formselect', array( 'render_callback' => 'rsvp_form_select' ) );
-
-	register_block_type( 'rsvpmaker/formradio', array( 'render_callback' => 'rsvp_form_radio' ) );
-
-	register_block_type( 'rsvpmaker/formnote', array( 'render_callback' => 'rsvp_form_note' ) );
-
-	register_block_type( 'rsvpmaker/guests', array( 'render_callback' => 'rsvp_form_guests' ) );
-
-	register_block_type( 'rsvpmaker/stripe-form-wrapper', array( 'render_callback' => 'stripe_form_wrapper' ) );
-
-	register_block_type( 'rsvpmaker/eventlisting', array( 'render_callback' => 'rsvpmaker_event_listing' ) );
-
-	register_block_type( 'rsvpmaker/upcoming-by-json', array( 'render_callback' => 'rsvpjsonlisting' ) );
-
-	register_block_type( 'rsvpmaker/embedform', array( 'render_callback' => 'rsvpmaker_form' ) );
-
-	register_block_type( 'rsvpmaker/schedule', array( 'render_callback' => 'rsvpmaker_daily_schedule' ) );
-
-	register_block_type( 'rsvpmaker/future-rsvp-links', array( 'render_callback' => 'future_rsvp_links' ) );
-
-	register_block_type( 'rsvpmaker/submission', array( 'render_callback' => 'rsvpmaker_submission' ) );
-
-	register_block_type( 'rsvpmaker/formchimp', array( 'render_callback' => 'rsvpmaker_formchimp' ) );
-	register_block_type( 'rsvpmaker/next-events', array( 'render_callback' => 'rsvpmaker_next_rsvps' ) );
-
-	register_block_type( 'rsvpmaker/embedposts', array( 'render_callback' => 'rsvpmaker_emailpostorposts' ) );
-	register_block_type( 'rsvpmaker/emailguestsignup', array( 'render_callback' => 'rsvpmail_signup_form' ) );
-	register_block_type( 'rsvpmaker/formwrapper', array( 'render_callback' => 'rsvpmaker_flexible_form_wrapper' ) );
-}

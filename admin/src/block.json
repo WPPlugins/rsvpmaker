@@ -1,18 +1,25 @@
 {
-	"$schema": "https://schemas.wp.org/trunk/block.json",
-	"apiVersion": 2,
-	"name": "rsvpmaker/admin",
-	"version": "0.1.0",
-	"title": "Admin",
-	"category": "widgets",
-	"icon": "smiley",
-	"description": "Collection of editor customizations for RSVPMaker content.",
-	"supports": {
-		"html": false
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "rsvpmaker/placeholder",
+	"title": "Placeholder",
+	"description" : "Placeholder for content to be added later.",
+	"icon": "admin-comments",
+	"category": "rsvpmaker",
+	"keywords": [
+		"RSVPMaker",
+		"Placeholder"
+	],
+	"attributes": {
+		"text": {
+			"type": "string",
+			"default": ""
+		}
 	},
-	"textdomain": "admin",
-	"editorScript": ["file:./index.js","file:./oldblocks/block.js"],
+	"version": "3",
+	"textdomain": "rsvpmaker",
+	"editorScript": "file:./index.js",
 	"editorStyle": "file:./index.css",
-	"style": "file:./style-index.css",
-	"viewScript": ["file:./adminui.js","file:./single-form.js","file:./event-options.js","file:./date-time.js","file:./editor-sidebar/sidebars.js","file:./metabox.js"]
+"viewScript": ["file:./settings/adminui.js","file:./single-form.js","file:./event-options.js","file:./date-time.js","file:./editor-sidebar/sidebars.js","file:./metabox.js","file:./block-store.js"]
 }
+
