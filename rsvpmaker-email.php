@@ -1100,20 +1100,10 @@ function rsvpmailer_default_block_template_wrapper($content, $transactional = fa
 		$rsvpmailer_default_block_template = get_rsvpmailer_tx_block_template();
 	else
 		$rsvpmailer_default_block_template = get_rsvpmailer_default_block_template();
-	if(!empty($rsvpmailer_default_block_template))
+    if(!empty($rsvpmailer_default_block_template))
 		{
-		if(strpos($rsvpmailer_default_block_template, '<!-- wp:paragraph {"placeholder"')) {
-		$content = preg_replace(
-			'/<!--\s*wp:paragraph\s+{"placeholder":[^}]*}-->.*?<!--\s*\/wp:paragraph\s*-->/s',
-			$content,
-			$rsvpmailer_default_block_template,
-			1
-		);
-		}
-		else {
 		$temp = preg_replace('/<div[^>]+class="wp-block-rsvpmaker-emailcontent"[^>]*>/',"$0 <!--content-->",$rsvpmailer_default_block_template, 1);
 		$content = str_replace('<!--content-->',$content,$temp);
-		}
 		}		
 	return $content;
 }
@@ -1134,7 +1124,7 @@ if(!empty($_GET["rsvpevent_to_email"]) || !empty($_GET["post_to_email"]))
 				$post = get_post($id);
 				$content = '';
 				if(!empty($_GET['excerpt'])) {
-					$content .= sprintf("<!-- wp:heading -->\n".'<h2 class="wp-block-heading"><a class="headline-link" href="%s" class="article">%s</a></h2>'."\n<!-- /wp:heading -->\n",$permalink,$post->post_title);
+					$content .= sprintf("<!-- wp:heading -->\n".'<h2 class="wp-block-heading"><a class="headline-link article" href="%s">%s</a></h2>'."\n<!-- /wp:heading -->\n",$permalink,$post->post_title);
 					$content .= rsvpmail_post_excerpt($post);
 				}
 				else {
@@ -3077,7 +3067,7 @@ function event_to_embed($post_id, $event_post = NULL, $context = '') {
 			$event_post = get_post($post_id);
 		$event_embed["subject"] = $event_post->post_title;
 		$event_embed["content"] = sprintf('<!-- wp:heading -->
-<h2 class="email_event"><a href="%s">%s</a></h2>
+<h2 class="wp-block-heading"><a href="%s">%s</a></h2>
 <!-- /wp:heading -->'."\n",get_permalink($post_id),apply_filters('the_title',$event_post->post_title));
 		if($event_post->post_type == 'rsvpmaker')
 		{
