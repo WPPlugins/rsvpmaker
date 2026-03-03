@@ -17,8 +17,8 @@ function rsvpmaker_rest_array() {
 	}
 	elseif(isset($post->post_type) && 'rsvpmaker_template' == $post->post_type) {
 		$sked = get_template_sked($post_id);
-		if(!empty($sked['time']))
-			$time = $sked['time'];
+		if(!empty($sked['hour']))
+			$time = $sked['hour'].':'.$sked['minutes'].':00';
 	}
 	$email_template = get_option('rsvpmailer_default_block_template');
 	$email_template_design = admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_email_template');
@@ -35,9 +35,9 @@ function rsvpmaker_rest_array() {
 
 	return array(
 		'post_id'  => $post_id,
-		'date'    => (empty($event) || empty($event->date)) ? '' : $event->date,
+		'date'    => (empty($event) || empty($event->date)) ? date('Y-m-d').' '.$time : $event->date,
 		'time'    => $time,
-		'12hour' => strpos($rsvp_options['time_format'], 'A') !== false,
+		'hour12' => strpos($rsvp_options['time_format'], 'A') !== false,
 		'nonce'    => wp_create_nonce( 'wp_rest' ),
 		'rest_url' => rest_url(),
 		'ajaxurl' => admin_url( 'admin-ajax.php' ),
@@ -46,6 +46,7 @@ function rsvpmaker_rest_array() {
 		'default_email_template' => $email_template,
 		'email_design_screen' => $email_template_design,
 		'default_incoming_nonce' => $default_incoming_nonce,
+		'postmark_mode' => $postmark['postmark_mode'],
 		'postmark_root' => $postmark['multisite_root'],
 		'domains' => $domains,
 		);
