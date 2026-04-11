@@ -17,7 +17,7 @@ function rsvpmaker_rest_array() {
 		}
 	}
 	elseif(isset($post->post_type) && 'rsvpmaker_template' == $post->post_type) {
-		$sked = get_template_sked($post_id);
+		$sked = rsvpmaker_get_template_sked($post_id);
 		if(!empty($sked['hour']))
 			$time = $sked['hour'].':'.$sked['minutes'].':00';
 	}
@@ -54,7 +54,7 @@ function rsvpmaker_rest_array() {
 		$template_msg = '';
 		$top_message = '';
 		$bottom_message= '';
-		$sked = get_template_sked($post_id);
+		$sked = rsvpmaker_get_template_sked($post_id);
 		$top_message = apply_filters('rsvpmaker_rest_top_message',$top_message);
 		$bottom_message = apply_filters('rsvpmaker_rest_bottom_message',$bottom_message);
 
@@ -62,7 +62,7 @@ function rsvpmaker_rest_array() {
 		{
 			$projected_label = __('Create/update events from template','rsvpmaker');
 			$projected_url = admin_url('edit.php?post_type=rsvpmaker&page=rsvpmaker_template_list&t='.$post_id);
-			$template_msg = sked_to_text($sked);
+			$template_msg = rsvpmaker_sked_to_text($sked);
 		}
 		$template_id = (int) get_post_meta($post_id,'_meet_recur',true);
 		if($template_id && !$sked)
@@ -81,7 +81,7 @@ function rsvpmaker_rest_array() {
 	if(empty($date))
 	{
 	//$date = rsvpmaker_date("Y-m-d H:i:s",rsvpmaker_strtotime('7 pm'));
-	$sked = get_template_sked($post_id);//get_post_meta($post_id,'_sked',true);
+	$sked = rsvpmaker_get_template_sked($post_id);//get_post_meta($post_id,'_sked',true);
 	if(empty($sked))
 		$sked = array();
 	}
@@ -97,6 +97,13 @@ function rsvpmaker_rest_array() {
 	}
 
 	$confirm = rsvp_get_confirm($post_id,true);
+	if ( ! $confirm ) {
+		$confirm = (object) array(
+			'ID' => 0,
+			'post_parent' => 0,
+			'post_content' => '',
+		);
+	}
 	$excerpt = strip_tags($confirm->post_content);
 	$excerpt = (strlen($excerpt) > 100) ? substr($excerpt, 0, 100).' ...' : $excerpt;
 	$confirmation_type = '';
@@ -109,11 +116,18 @@ function rsvpmaker_rest_array() {
 	if(empty($form_id))
 		$form_id = (int) $rsvp_options['rsvp_form'];
 	$fpost = get_post($form_id);
-	if(!$fpost)
+	if(!$fpost && !empty($post_id))
 	{
 		delete_post_meta($post_id,'_rsvp_form');
 		$form_id = (int) $rsvp_options['rsvp_form'];
-		$form = get_post($form_id);
+		$fpost = get_post($form_id);
+	}
+	if ( ! $fpost ) {
+		$fpost = (object) array(
+			'ID' => 0,
+			'post_parent' => 0,
+			'post_content' => '',
+		);
 	}
 	$form_customize = admin_url('?post_id='. $post_id. '&customize_form='.$fpost->ID);
 	$guest = (strpos($fpost->post_content,'rsvpmaker-guests')) ? 'Yes' : 'No';
