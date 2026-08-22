@@ -2,7 +2,6 @@
 
 /*
 Group Email Functions
-
 */
 
 function rsvpmaker_relay_active_lists() {
@@ -34,46 +33,27 @@ function rsvpmaker_relay_active_lists() {
 
 }
 
-
-function rsvpmaker_relay_menu_pages() {
-
-	$parent_slug = 'edit.php?post_type=rsvpemail';
-
-	add_submenu_page(
-		$parent_slug,
-		__( 'Group Email', 'rsvpmaker' ),
-		__( 'Group Email', 'rsvpmaker' ),
-		'manage_options',
-		'rsvpmaker_relay_manual_test',
-		'rsvpmaker_relay_manual_test'
-	);
-	add_submenu_page(
-		$parent_slug,
-		__( 'Group Email Log', 'rsvpmaker' ),
-		__( 'Group Email Log', 'rsvpmaker' ),
-		'manage_options',
-		'rsvpmaker_relay_log',
-		'rsvpmaker_relay_log'
-	);
-
-}
-
-add_action( 'admin_menu', 'rsvpmaker_relay_menu_pages' );
-
 function rsvpmaker_relay_manual_test() {
-
-	echo '<h1>' . __( 'Manually Trigger Check of Email Lists', 'rsvpmaker' ) . '</h1>';
-
-	$html = rsvpmaker_relay_init( true );
-
-	if ( $html ) {
-
-		echo wp_kses_post( $html );
-
-	} else {
-		echo '<p>' . __( 'No messages', 'rsvpmaker' ) . '</p>';
+	rsvpmaker_admin_heading(__('Manually Trigger Check of Email Lists','rsvpmaker'),__FUNCTION__);
+	//echo 'about to call rsvpmaker_relay_init';
+	if(rsvpmaker_postmark_is_live()) {
+		echo '<p>Postmark Integration is Live</p>';
+		rsvpmaker_postmark_chunked_batches();
 	}
+	else {
+		$html = rsvpmaker_relay_init( true );
+		if(!wp_get_schedule('rsvpmaker_relay_init_hook')) {
+			wp_schedule_event( strtotime('+2 minutes'), 'doubleminute', 'rsvpmaker_relay_init_hook' );
+			echo '<p>Activating rsvpmaker_relay_init_hook</p>';
+		}	
+		if ( !empty($html) ) {
 
+			echo wp_kses_post( $html );
+
+		} else {
+			echo '<p>' . __( 'No messages', 'rsvpmaker' ) . '</p>';
+		}		
+	}
 }
 
 add_action( 'rsvpmaker_relay_init_hook', 'rsvpmaker_relay_init' );
@@ -83,7 +63,6 @@ function rsvpmaker_relay_init( $show = false ) {
 	$active = get_option( 'rsvpmaker_discussion_active' );
 
 	$result = $qresult = '';
-
 	$qresult = rsvpmaker_relay_queue();
 
 	if ( ! $active && ! $show ) {
@@ -91,7 +70,10 @@ function rsvpmaker_relay_init( $show = false ) {
 		return;
 	}
 
-	if ( empty( $qresult ) ) {
+	$postmark = get_rsvpmaker_postmark_options();
+	if(!empty($postmark['handle_incoming']))
+		$result = '<p>Incoming messages being handled by Postmark</p>';
+	elseif ( empty( $qresult ) ) {
 
 		$result = rsvpmaker_relay_get_pop( 'member' );
 
@@ -110,108 +92,120 @@ function rsvpmaker_relay_init( $show = false ) {
 			$result .= rsvpmaker_relay_get_pop( 'bot' );
 		}
 	}
+	$html = $qresult . $result;
+	do_action('rspvmaker_relay_cron_check',$html);
 
 	if ( $show ) {
-
-		return $qresult . $result;
+		return $html;
 	}
-
 	if ( ! empty( $qresult ) || strpos( $result, 'Mail:' ) ) {
-
 		rsvpmaker_debug_log( $qresult . $result, 'rsvpmaker_relay_result' );
-
 	}
-
 }
 
 function rsvpmaker_relay_queue() {
+	if(rsvpmaker_postmark_is_live()) {
+		echo '<p>queue off in favor of Postmark</p>';
+		return;
+	}
+	else 
+		echo '<p>queue active</p>';
 	global $wpdb, $post, $page, $pages;
-
 	$rsvpmaker_message_type = 'email_rule_group_email';
-	//select a message with pending sends
-	$sql = "SELECT ID FROM $wpdb->posts JOIN $wpdb->postmeta ON $wpdb->posts.ID = $wpdb->postmeta.post_id WHERE meta_key='rsvprelay_to' AND (post_status='publish' OR post_status='draft')";
-	$epost_id = $wpdb->get_var($sql);
-	if(empty($epost_id))
-		return;
-	$sql = "SELECT * FROM $wpdb->posts JOIN $wpdb->postmeta ON $wpdb->posts.ID = $wpdb->postmeta.post_id WHERE ID=$epost_id AND meta_key='rsvprelay_to' AND (post_status='publish' OR post_status='draft') ";
-	$results = $wpdb->get_results( $sql );
-	if ( empty( $results ) ) {
-		return;
-	}
-	$total_to_send = sizeof($results);
-	$limit = 10;
-	$sent = 0;
-
-	$html = '<p>Results: ' . sizeof( $results ) . '</p>';
-
-	$mail['message_type'] = 'email_rule_group_email';
-	$mail['override'] = 1;
-	$mail['from'] = get_post_meta( $epost_id, 'rsvprelay_from', true );;
-	$mail['fromname'] = get_post_meta( $epost_id, 'rsvprelay_fromname', true );
-	$message_description = get_post_meta( $epost_id, 'message_description', true );
-	$mail['html'] = get_post_meta($epost_id,'_rsvpmail_html',true); //rsvpmail broadcast
-	rsvpmaker_debug_log($mail['html'],'_rsvpmail_html_for_'.$epost_id);
-	if(empty($mail['html']))
-	{
-		$post = get_post($epost_id);
-		$template = '<html>
-		<head>
-		<title>*|MC:SUBJECT|*</title>
-		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-		</head>
-		<body>
-		
-		[rsvpmaker_email_content]
-		
-		<div id="messagefooter" style="padding: 5px; background-color: #eee; color: #000;">
-		*|LIST:DESCRIPTION|*<br>
-		<br>
-		<a href="*|UNSUB|*">Unsubscribe</a> *|EMAIL|* from this list | <a href="*|FORWARD|*">Forward to a friend</a> | <a href="*|UPDATE_PROFILE|*">Update your profile</a>
-		</div>
-		
-		</body>
-		</html>';
-		//rsvpmaker_debug_log($template,'group email template');	
-		$mail['html'] = do_blocks( do_shortcode( $template ) );
-		rsvpmaker_debug_log($mail,'group_email_from_template');
-	}
-	else
-		rsvpmaker_debug_log($mail,'group_email_from_meta');
+	$limit = (int) get_option('rsvpmaker_email_queue_limit');
+	if(empty($limit))
+		$limit = 10;
 	$count = 0;
-	if ( ! empty( $results ) ) {
-		foreach ( $results as $row ) {
-			if($count == $limit)
-				break;
-			$count++;
-			if ( ! isset( $_GET['nodelete'] ) ) {
-				$sql = "DELETE FROM $wpdb->postmeta WHERE meta_id=" . $row->meta_id;
-				$wpdb->query( $sql );
-			}
-			if ( rsvpmaker_cronmail_check_duplicate( $row->meta_value . $row->post_content ) ) {
-				$html .= '<div>skipped duplicate to ' . esc_html( $row->meta_value ) . '</div>';
-				continue;
-			}
-			if ( empty( $row->post_title ) || empty( $row->post_content ) ) {
-				continue;
-			}
-			if ( ! empty( $attachments ) ) {
-				$mail['attachments'] = $attachments;
-			}
-			$mail['subject'] = $row->post_title;
-			$mail['to'] = $row->meta_value;
-			$html .= sprintf( '<p>%s to %s</p>', $row->post_title, $row->meta_value );
-			$post = get_post( $row->ID );
-			$post_id = $row->ID;
-			if ( isset( $_GET['debug'] ) ) {
-				printf( '<pre>%s</pre>', htmlentities( $template ) );
-				printf( '<pre>%s</pre>', htmlentities( $mail['html'] ) );
-			}
-			rsvpmailer( $mail, '<div class="rsvpexplain">' . $message_description . '</div>' );
-			add_post_meta( $post->ID, 'rsvpmail_sent', $mail['to'] . ' ' . rsvpmaker_date( 'r' ) );
-			sleep(2);
+	$log = '';
+	$sent = 0;
+	$last_post_id = 0;
+	$posts = $wpdb->posts;
+	$postmeta = $wpdb->postmeta;
+	$sql = "select ID as post_id, count(*) as hits, post_title as subject, post_content as html, meta_value as `to` FROM $posts JOIN $postmeta ON $posts.ID = $postmeta.post_id WHERE meta_key='rsvprelay_to' group by ID ORDER BY ID LIMIT 0, $limit";
+	$results = $wpdb->get_results($sql);
+	foreach($results as $mail) {
+		$mail = (array) $mail;
+		$log .= $mail['subject'].": ".$mail["hits"]."\n";
+		$mail['message_type'] = 'email_rule_group_email';
+		$mail['override'] = 1;
+		$epost_id = $mail['post_id'];
+		$hits = $mail['hits'];
+		$saved = $wpdb->get_var("SELECT meta_value from $postmeta WHERE post_id=$epost_id AND meta_key='mail_array' ");
+		if($saved)
+		{
+			//saved broadcast message
+			$mail = unserialize($saved);
 		}
-		return $html;
+		else {
+			$epost = get_post($epost_id);
+			$mail['html'] = rsvpmaker_email_html($epost);
+			$sql = "select * from $wpdb->postmeta WHERE meta_key!='rsvpmail_sent' AND meta_key!='rsvprelay_to' AND post_id=$epost_id";
+			$meta = $wpdb->get_results($sql);
+			foreach($meta as $row) {
+				if('rsvprelay_from' == $row->meta_key) {
+					$mail['from'] = $row->meta_value;
+					$log .= 'from: '.$mail['from']."\n";
+				}
+				if('rsvprelay_fromname' == $row->meta_key)
+					$mail['fromname'] = $row->meta_value;
+				if('message_description' == $row->meta_key)
+					$mail['message_description'] = $row->meta_value;
+			}	
+		}
+
+		if($hits == 1) {
+			$message_description = empty($message_description) ? '' : '<div class="rsvpexplain">' . $message_description . '</div>';
+			$result = rsvpmailer( $mail, $message_description );
+			$result = $mail['to'] . ' ' . rsvpmaker_date( 'r' ).' '.$result;
+			$wpdb->query("update $postmeta SET meta_key='rsvpmail_sent' WHERE meta_key='rsvprelay_to' AND post_id=$epost_id ");
+			$log .= $result."\n";
+			$count++;
+			$limit--;
+		}
+		else {
+			$broadcasts[$epost_id] = $mail;
+			update_post_meta($epost_id,'mail_array',$mail);
+		}
 	}
+
+	if($limit && !empty($broadcasts)) {
+		foreach($broadcasts as $epost_id => $mail) {
+			$log .= $mail['subject'] . " broadcast\n";
+			if($limit < 1)
+				break;
+			$sql = "SELECT * FROM $wpdb->postmeta WHERE post_id=$epost_id AND meta_key='rsvprelay_to' LIMIT 0, $limit";
+			$results = $wpdb->get_results($sql);
+			//print_r($results);
+			//return;
+
+			if(empty($message_description))
+				$message_description = '';
+
+			foreach($results as $row) {
+				$mail['to'] = $row->meta_value;
+				$result = rsvpmailer( $mail, '<div class="rsvpexplain">' . $message_description . '</div>' );
+				$result = $mail['to'] . ' ' . rsvpmaker_date( 'r' ).' '.$result;
+				$wpdb->query("update $postmeta SET meta_key='rsvpmail_sent' WHERE meta_id=$row->meta_id ");
+				$log .= $result."\n";
+				$limit--;
+			}
+		}	
+	}
+
+	//used with postmark integration
+	$sql = "SELECT * FROM $wpdb->postmeta WHERE meta_key='rsvprelay_to_batch'";
+	$batchrow = $wpdb->get_row($sql);
+	if($batchrow) {
+		$recipients = unserialize($batchrow->meta_value);
+		if(empty($recipients))
+			echo 'done';
+		rsvpmaker_postmark_broadcast($recipients,$batchrow->post_id);
+		$wpdb->query("delete from $wpdb->postmeta where meta_id=$batchrow->meta_id");
+		$log .= sizeof($recipients)." added from batch\n";
+	}
+
+	do_action('rsvpmaker_relay_queue_log_message',$log);
+	return nl2br($log);
 }
 
 function group_emails_extract( $text ) {
@@ -314,7 +308,7 @@ function rsvpmaker_get_part( $stream, $msg_number, $mime_type, $structure = fals
 
 
 
-function rsvpmaker_relay_get_pop( $list_type = '' ) {
+function rsvpmaker_relay_get_pop( $list_type = '', $return_count = false ) {
 
 	global $wpdb;
 
@@ -427,6 +421,8 @@ function rsvpmaker_relay_get_pop( $list_type = '' ) {
 
 	for ( $n = 1; $n <= count( $headers ); $n++ ) {
 
+		$atturls = array();
+
 		$html .= '<h3>' . $headers[ $n - 1 ] . '</h3><br />';
 
 		$realdata = '';
@@ -453,6 +449,9 @@ function rsvpmaker_relay_get_pop( $list_type = '' ) {
 
 			$subject = $headerinfo->Subject;
 		}
+
+		$decoded = imap_mime_header_decode($subject);
+        $subject = $decoded[0]->text;
 
 		if ( ! strpos( $subject, $subject_prefix . ']' ) && ! empty( $subject_prefix ) ) {
 
@@ -486,7 +485,7 @@ function rsvpmaker_relay_get_pop( $list_type = '' ) {
 		$qpost = array(
 			'post_title'  => $subject,
 			'post_type'   => 'rsvpemail',
-			'post_status' => 'draft',
+			'post_status' => 'rsvpmessage',
 			'post_author' => $author,
 		);
 
@@ -530,8 +529,6 @@ function rsvpmaker_relay_get_pop( $list_type = '' ) {
 		$path = $upload_dir['path'] . '/';
 
 		$urlpath = $upload_dir['url'] . '/';
-
-		$atturls = array();
 
 		$image_types = array( 'jpg', 'jpeg', 'png', 'gif' );
 
@@ -666,13 +663,13 @@ function rsvpmaker_relay_get_pop( $list_type = '' ) {
 
 		}
 
-		$log_id = wp_insert_post( $qpost );
-		update_post_meta( $log_id, 'headerinfo', $headerinfo );
+		$qpost['ID'] = wp_insert_post( $qpost );
+		update_post_meta( $qpost['ID'], 'headerinfo', $headerinfo );
 
-		// (($list_type == 'extra') && in_array('autoresponder@example.com',$additional_recipients))
 		if ( $list_type == 'bot' ) {
+			/* pass with header info, to and cc array of objects, structure $to[0]->mailbox, $to[0]->host  */
 			echo "Action call: 'rsvpmaker_autoreply'";
-			do_action( 'rsvpmaker_autoreply', $qpost, $user, $from, $headerinfo->toaddress, $fromname, $headerinfo->to );
+			do_action( 'rsvpmaker_autoreply', $qpost, $user, $from, $headerinfo->toaddress, $fromname, $headerinfo->to, $headerinfo->cc );
 		}
 
 		if ( in_array( $from, $blocked ) ) {
@@ -775,6 +772,9 @@ function rsvpmaker_relay_get_pop( $list_type = '' ) {
 
 	$html .= '<p>Expunge deleted messages</p>';
 
+	if($return_count)
+		return count( $headers ).' messages retrieved';
+
 	return $html;
 
 	// end function rsvpmaker_relay_get_pop() {
@@ -837,6 +837,8 @@ function rsvpmaker_relay_save_attachment( $att, $file, $msgno, $mbox, $path, $ur
 		printf( '<p>File characteristics: %s %s %s</p>', $ContentType, $strFileName, $fileSize );
 	}
 
+	$strFileName = preg_replace('/[^\.a-zA-Z0-9]/','_',$strFileName);
+
 	$writepath = $path . $strFileName;
 
 	$url = $urlpath . $strFileName;
@@ -864,7 +866,7 @@ function rsvpmaker_relay_save_attachment( $att, $file, $msgno, $mbox, $path, $ur
 
 add_filter( 'cron_schedules', 'rsvpmaker_relay_interval' );
 
-function rsvpmaker_relay_interval( $schedules ) {
+function rsvpmaker_relay_interval( $schedules = array() ) {
 
 	$schedules['minute'] = array(
 
@@ -890,7 +892,13 @@ function rsvpmaker_relay_duplicate( $message_id ) {
 }
 
 function rsvpmaker_qemail ($mail, $recipients) {
+	$recipients = rsvpmaker_recipients_no_problems($recipients);
 	global $current_user;
+	if(is_multisite()) // send through root blog
+	{
+		if(!rsvpmaker_postmark_is_active())
+			switch_to_blog(1);
+	}	
 	if(strpos($mail['html'],'<body')) {
 		preg_match('|<bod[^>]+>(.+)</body>|is',$mail['html'],$match);
 		if(!empty($match[1])) {
@@ -902,7 +910,9 @@ function rsvpmaker_qemail ($mail, $recipients) {
 	$qpost['post_title'] = $mail['subject'];
 	$qpost['post_type'] = 'rsvpemail';
 	$qpost['post_author'] = $current_user->ID;
-	$qpost['post_status'] = 'draft';
+	$qpost['post_status'] = 'rsvpmessage';
+	if(!empty($mail['post_id']))
+		$qpost['ID'] = $mail['post_id'];
 	$from = $mail['from'];
 	$fromname = $mail['fromname'];
 
@@ -912,27 +922,225 @@ function rsvpmaker_qemail ($mail, $recipients) {
 	if($post_id) {
 		//add_post_meta($post_id,'imap_message_id',$headerinfo->message_id);
 		add_post_meta($post_id,'rsvprelay_from',$from);
-		foreach($recipients as $email)
-			add_post_meta($post_id,'rsvprelay_to',$email);
-		//for debugging
-		//add_post_meta($post_id,'imap_body',imap_body($mail,$n));
 		if(empty($fromname))
 			$fromname = $from;
-		add_post_meta($post_id,'rsvprelay_fromname',$fromname);
 		if(!empty($_html))
 			add_post_meta($post_id,'_rsvpmail_html',$_html);
+		add_post_meta($post_id,'rsvprelay_fromname',$fromname);
+		if(rsvpmaker_postmark_is_active()) {
+			rsvpmaker_postmark_broadcast($recipients,$post_id);
+		}
+		else {
+			foreach($recipients as $email)
+				add_post_meta($post_id,'rsvprelay_to',$email);
+		}
 		$mail['html'] = 'hidden';
-		rsvpmaker_debug_log($mail,'rsvpmaker_qemail_mail_array');
-		rsvpmaker_debug_log($recipients,'rsvpmaker_qemail_recipients_added');
+		//rsvpmaker_debug_log($mail,'rsvpmaker_qemail_mail_array');
+		//rsvpmaker_debug_log($recipients,'rsvpmaker_qemail_recipients_added');
 	}
-	rsvpmaker_debug_log($post_id,'rsvpmaker_qemail_insert_post_result');
+	//rsvpmaker_debug_log($post_id,'rsvpmaker_qemail_insert_post_result');
+	if(is_multisite())
+		restore_current_blog();
 }
 
-function rsvpmaker_relay_log() {
+function rsvpmaker_relay_queue_monitor () {
+	rsvpmaker_admin_heading(__('Group Email Log','rsvpmaker'),__FUNCTION__);
+
+	do_action('rsvpmaker_relay_queue_monitor');
 	global $wpdb;
-	$sql = "SELECT * from $wpdb->posts JOIN $wpdb->postmeta ON $wpdb->posts.ID = $wpdb->postmeta.post_id WHERE post_type='rsvpemail' AND meta_key LIKE 'rsvp%' ORDER BY ID DESC, meta_key LIMIT 0,500";
+	if(isset($_GET['cancel'])) {
+		$sql = "DELETE FROM $wpdb->postmeta where post_id=".intval($_GET['cancel'])." AND meta_key='rsvprelay_to' ";
+		$result = $wpdb->query($sql);
+	}
+	$sql = "SELECT ID, post_title, $wpdb->postmeta.meta_key, $wpdb->postmeta.meta_value FROM $wpdb->posts JOIN $wpdb->postmeta on $wpdb->posts.ID = $wpdb->postmeta.post_id WHERE post_type='rsvpemail' AND (post_status='draft' OR post_status='publish'  OR post_status='rsvpmessage') AND (meta_key LIKE 'rsvpmail%' OR meta_key LIKE 'rsvprelay%') ORDER BY ID DESC";
 	$results = $wpdb->get_results($sql);
-	foreach($results as $row) {
-		printf('<p>%s<br><strong>%s</strong> %s</p>',$row->post_title,$row->meta_key,$row->meta_value);
-	}	
+	$was = 0;
+	$action = admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_relay_queue_monitor&cancel=');
+	echo '<h2>In Queue / Sent</h2>';
+	if(empty($results))
+		echo '<p>none</p>';
+	else
+	foreach($results as $row)
+	{
+		if($row->ID != $was)
+			printf('<h2>%s</h2>',$row->post_title);
+		if('rsvprelay_to' == $row->meta_key) {
+			$row->meta_key ='<strong>'.$row->meta_key.'</strong>';
+			printf('<p>%s %s <a href="%s%d">(cancel)</a></p>',$row->meta_key, $row->meta_value,$action,$row->ID);
+		}
+		else
+			printf('<p>%s %s</p>',$row->meta_key, $row->meta_value);
+		$was = $row->ID;
+	}
+
+	$sql = "SELECT ID, post_title, meta_key, meta_value, post_status FROM $wpdb->posts JOIN $wpdb->postmeta on $wpdb->posts.ID = $wpdb->postmeta.post_id WHERE post_type='rsvpemail' AND (meta_key='headerinfo' OR meta_key='rsvpmail_sent') AND post_status='draft' ORDER BY ID DESC";
+	$results = $wpdb->get_results($sql);
+	$was = 0;
+	foreach($results as $row)
+	{
+		if($row->ID != $was) {
+			if('draft' == $row->post_status) {
+				$sql = "update $wpdb->posts SET post_status='rsvpmessage' WHERE ID=$row->ID ";
+				$result = $wpdb->query($sql);
+				print_r("<p>post status change result %s %s</p>",$sql,var_export($result,true));
+			}
+		}
+		$was = $row->ID;
+	}
+
+	echo '<h2>Sent (200 Latest)</h2>';
+	$sql = "SELECT ID, post_title, meta_key, meta_value, post_status FROM $wpdb->posts JOIN $wpdb->postmeta on $wpdb->posts.ID = $wpdb->postmeta.post_id WHERE post_type='rsvpemail' AND meta_key='rsvpmail_sent' ORDER BY ID DESC LIMIT 0, 200";
+	$results = $wpdb->get_results($sql);
+	$was = 0;
+	foreach($results as $row)
+	{
+		if($row->ID != $was) {
+			printf('<h2>%s status: %s</h2>',$row->post_title, $row->post_status);
+			if('draft' == $row->post_status) {
+				$sql = "update $wpdb->posts SET post_status='rsvpmessage' WHERE ID=$row->ID ";
+				print_r("<p>post status change result %s %s</p>",$sql,var_export($result,true));
+			}
+			$result = $wpdb->query($sql);
+		}
+		printf('<p>%s %s</p>',$row->meta_key, $row->meta_value);
+		$was = $row->ID;
+	}
+}
+
+function hosts_and_subs_test () {
+	if(wp_is_json_request())
+		return;
+	$hosts_and_subdomains = rsvpmaker_get_hosts_and_subdomains();
+	$output = '';
+	$test = array('op@toastmost.org','op-officers@toastmost.org','members@digitalcommunicators.org','members-digitalcommunicators.com@gmail.com','admins@toastmost.org');
+	foreach($test as $email) {
+		$slug_and_id = rsvpmail_slug_and_id($email, $hosts_and_subdomains);
+		$output .= sprintf('<p>%s %s</p>',$email,var_export($slug_and_id,true));
+	}
+	$output .= var_export($hosts_and_subdomains,true);
+	return $output;
+}
+
+function rsvpmaker_get_hosts_and_subdomains() {
+    global $wpdb, $hosts_and_subdomains;
+	if(!empty($hosts_and_subdomains))
+		return $hosts_and_subdomains;
+	if(is_multisite()) {
+		$basedomain = parse_url(get_blog_option(1, 'siteurl'), PHP_URL_HOST );
+	}
+    else
+		$basedomain = parse_url( get_site_url(), PHP_URL_HOST );
+	$basedomain = str_replace('www.','',$basedomain);
+ 	$hosts_and_subdomains = array('basedomain' => $basedomain, 'hosts' => array(),'subdomains' => array());
+	if(!is_multisite()) {
+		return $hosts_and_subdomains;
+	}
+        $sql = "SELECT * FROM $wpdb->blogs WHERE blog_id > 1";
+        $results = $wpdb->get_results($sql);
+        foreach($results as $site) {
+			if(strpos($site->domain,$basedomain)) {
+				$hosts_and_subdomains['subdomains'][$site->blog_id] = str_replace('.'.$basedomain,'',$site->domain);
+			}
+			else
+	            $hosts_and_subdomains['hosts'][$site->blog_id] = $site->domain;
+        }
+        restore_current_blog();
+    return $hosts_and_subdomains;
+}
+
+function rsvpmail_recipients_by_slug_and_id($slug_and_id,$emailobj = NULL) {
+	foreach($emailobj->ToFull as $one) {
+		$addresses[] = $one->Email;
+	}
+	foreach($emailobj->CcFull as $one) {
+		$addresses[] = $one->Email;
+	}
+	$from = $emailobj->From;
+	$recipients = array();
+	$recipient_names = array();
+	$recipients = apply_filters('rsvpmail_recipients_from_forwarders',$recipients,$slug_and_id,$from,$addresses);
+
+	if(empty($recipients) && ('members' == $slug_and_id['slug']) && get_option('rsvpmaker_discussion_active')) {
+		$users = get_users('blog_id='.$slug_and_id['blog_id']);
+		$vars = get_option( 'rsvpmaker_discussion_members');
+		$blocked = ( empty( $vars['blocked'] ) ) ? array() : group_emails_extract( $vars['blocked'] );
+		$whitelist = ( empty( $vars['whitelist'] ) ) ? array() : group_emails_extract( $vars['whitelist'] );
+		$additional_recipients = ( empty( $vars['additional_recipients'] ) ) ? array() : group_emails_extract( $vars['additional_recipients'] );
+		foreach($users as $user) {
+			if(!rsvpmail_is_problem($user->user_email) && !in_array($user->user_email,$blocked)) {
+				$email = $user->user_email;
+				if(!empty($user->display_name)) {
+					$recipient_names[$email] = $user->display_name;
+				}
+				$recipients[] = $email;
+			}
+		}
+		$recipients = array_merge($recipients,$additional_recipients);
+		if(!in_array(strtolower($from),$recipients))
+			return 'BLOCKED'; //NOT FROM A RECOGNIZED MEMBER ADDRESS
+		set_transient('recipient_names',$recipient_names);
+	}
+	return $recipients;
+}
+
+function rsvpmail_slug_and_id($email, $hosts_and_subdomains) {
+	global $message_blog_id, $via;
+	$via = ' (via '.$email.')';
+	$slug_and_id = apply_filters('rsvpmail_slug_and_id',array('slug' => '','blog_id'=>0, 'forwarder' => $email),$email);
+	if($slug_and_id['blog_id'])
+		return $slug_and_id;
+	$eparts = explode('@',$email);
+	if(is_multisite()) {
+		$message_blog_id = array_search($eparts[1],$hosts_and_subdomains['hosts']);
+		printf('<p>%s %d %s</p>',$eparts[1],$message_blog_id,var_export($hosts_and_subdomains['hosts'],true));
+		if($message_blog_id) {
+			return array('slug' => $eparts[0],'blog_id' => $message_blog_id, 'forwarder' => $email);
+		}
+		$nameparts = explode('-',$eparts[0]);
+		$message_blog_id = array_search($nameparts[0],$hosts_and_subdomains['subdomains']);
+		if($message_blog_id && ($eparts[1] == $hosts_and_subdomains['basedomain'])) {
+			$slug = (empty($nameparts[1])) ? 'members' : $nameparts[1];
+			return array('slug' => $slug,'blog_id' => $message_blog_id, 'forwarder' => $email);
+		}	
+	}
+	if($eparts[1] == $hosts_and_subdomains['basedomain']) {
+		return array('slug' => $eparts[0],'blog_id' => 1, 'forwarder' => $email);
+	}
+	return $slug_and_id;
+}
+
+add_shortcode('hosts_and_subs_test','hosts_and_subs_test');
+
+function rsvpmaker_expand_recipients($email) {
+	global $expand_done;
+	if($expand_done)
+		return $email;// don't get caught in loops
+	$expand_done = true;
+    $emailparts = explode('@',$email);
+	$hosts_and_subdomains = rsvpmaker_get_hosts_and_subdomains();
+    if(in_array($emailparts[1],$hosts_and_subdomains) || ($emailparts[1]==$hosts_and_subdomains['basedomain']))
+    {
+        $slug_and_id = rsvpmail_slug_and_id($email, $hosts_and_subdomains);
+        $recipients = rsvpmail_recipients_by_slug_and_id($slug_and_id);
+    }
+    if($recipients)
+        return $recipients;
+    else
+        return $email;
+}
+
+function rsvpmaker_recipients_no_problems($recipients) {
+	$additional_recipients = $cleanrecipients = array();
+    foreach($recipients as $email) {
+		$email = rsvpmaker_expand_recipients($email);
+		if(is_array($email))
+			$additional_recipients = array_merge($email,$additional_recipients);
+	}
+	if(!empty($additional_recipients))
+		$recipients = array_merge($recipients,$additional_recipients);
+	foreach($recipients as $email) {
+		if(!rsvpmail_is_problem($email) && !in_array($email,$cleanrecipients))
+			$cleanrecipients[] = $email;	
+	}
+    return $cleanrecipients;
 }

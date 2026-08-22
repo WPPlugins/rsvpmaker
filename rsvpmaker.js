@@ -9,6 +9,17 @@ jQuery( document ).ready(
 			}
 		);
 
+		$('.wp-block-rsvpmaker-formfield input').change( function () {
+			let v = $(this).val();
+			let h = v.includes('//');
+			console.log(v+' '+h);
+			if(h) {
+				v = v.replace(/[a-z]{0,8}:{0,1}\/\//,'');	
+				console.log('strip prefix');
+				$(this).val(v);	
+			}
+		});
+
 		$( '.rsvpmaker-schedule-detail' ).hide();
 		$( '.rsvpmaker-schedule-button' ).click(
 			function( event ) {
@@ -179,9 +190,15 @@ jQuery( document ).ready(
 					var format          = $( this ).attr( 'format' );
 					var post_id         = $( this ).attr( 'post_id' );
 					var server_timezone = $( this ).attr( 'server_timezone' );
+					var timezone_abbrev = $( this ).attr( 'timezone_abbrev' );
+					var nofluxbutton = $( this ).attr( 'nofluxbutton' );
+					console.log('post '+id+' noflux '+nofluxbutton);
+					console.log(timezone_abbrev);
 					var select          = {};
 					var fluxbutton      = {};
 					if (check && (tzstring == server_timezone)) {
+								if(nofluxbutton)
+									return;
 								 $( this ).css( 'display','inline-block' );
 								 fluxbutton[id]                = document.createElement( "A" );
 								 fluxbutton[id].innerHTML      = 'Show in My Timezone';
@@ -205,6 +222,7 @@ jQuery( document ).ready(
 						'tzstring' : tzstring,
 						'format' : format,
 						'post_id' : post_id,
+						'timezone_abbrev' : timezone_abbrev,
 					};
 					console.log( data );
 					jQuery.post(
@@ -245,11 +263,11 @@ jQuery( document ).ready(
 		var tz       = jstz.determine();
 		var tzstring = tz.name();
 		flux_capacitor( tzstring );
+
 		var guestlist = '';
 		function format_guestlist(guest) {
 
-			if ( ! guest.first) {
-
+			if ( ! guest.first && !guest.last ) {
 				return;
 			}
 
@@ -403,4 +421,27 @@ class RSVPJsonWidget {
 
 	}
 
+}
+
+const flexforms = document.querySelectorAll('.rsvpmaker-flexible-form');
+flexforms.forEach(flexform => {
+  flexform.addEventListener('submit', function handleClick(e) {
+    e.preventDefault();
+    // Create payload as new FormData object:
+    const payload = new FormData(this);
+	console.log(payload);
+	fetch(rsvpmaker_rest.rest_url+'rsvpmaker/v1/flexform', {
+		method: 'POST',
+		body: payload,
+		})
+		.then(res => res.json())
+		.then(data => showMessage(data))
+	})	
+});
+
+function showMessage(data) {
+	appslug = document.getElementById( 'appslug' ).value;
+	console.log('appslug for message: '+appslug);
+	document.getElementById( 'flexible-form-'+appslug ).innerHTML = '';
+	document.getElementById( 'flexform-result-'+appslug ).innerHTML = data.message;
 }

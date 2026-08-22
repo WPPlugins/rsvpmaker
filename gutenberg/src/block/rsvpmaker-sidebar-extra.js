@@ -14,7 +14,7 @@ const { PluginSidebar, PluginSidebarMoreMenuItem } = wp.editPost;
 const { Panel, PanelBody, PanelRow } = wp.components;
 //import {TemplateTextControl} from './template-settings.js';  
 
-import {MetaDateControl, MetaEndDateControl, MetaTextControl, MetaSelectControl, MetaTextareaControl, MetaFormToggle} from './metadata_components.js';
+import {MetaDateControl, MetaEndDateControl, MetaTextControl, MetaSelectControl, MetaTextareaControl, MetaFormToggle, MetaEndDateTimeControl} from './metadata_components.js';
 
 function related_link() {
 	if(rsvpmaker_ajax && rsvpmaker_ajax.special)
@@ -33,7 +33,7 @@ const PluginRSVPMaker = () => {
             title='RSVPMaker'
             icon="calendar-alt"
         >
-<Panel header={__('"RSVPMaker Event Options"','rsvpmaker')}>
+<Panel header={__('RSVPMaker Event Options','rsvpmaker')}>
 <PanelBody
             title={__("Set Basic Options",'rsvpmaker')}
             icon="calendar-alt"
@@ -41,12 +41,12 @@ const PluginRSVPMaker = () => {
         >
 { /* <MetaEndDateControl type="date" statusKey="_firsttime" timeKey="_endfirsttime" />
  */
-(!rsvpmaker_ajax.special && !rsvpmaker_ajax.template_msg && <div>
+((rsvpmaker.post_type == 'rsvpmaker') && <div>
 <MetaDateControl metaKey='_rsvp_dates' />
-<MetaEndDateControl type="date" statusKey="_firsttime" timeKey="_endfirsttime" />
+<MetaEndDateTimeControl />
 </div>
 )}
-{(rsvpmaker_ajax.projected_url && <div>
+{((rsvpmaker.post_type == 'rsvpmaker_template') && <div>
 			<div class="sked_frequency">
 			<p class="varies"><MetaFormToggle
 			label="Varies" 
@@ -189,6 +189,11 @@ const PluginRSVPMaker = () => {
 					] }
 				/>
 				<MetaEndDateControl type="template" statusKey="_sked_duration" timeKey="_sked_end" />
+<p><MetaFormToggle
+label="Auto Add Dates" 
+metaKey="rsvpautorenew"
+help="Automatically add dates according to this schedule"
+/></p>
 			</div>	
 )}
 <p><MetaFormToggle
@@ -343,5 +348,5 @@ metaKey="_rsvp_count"/>
     )
 }
 
-if ((typeof rsvpmaker_ajax !== 'undefined') && !rsvpmaker_ajax.special) 
+if (((rsvpmaker.post_type == 'rsvpmaker') || (rsvpmaker.post_type == 'rsvpmaker_template')) && !rsvpmaker_ajax.special) 
 	registerPlugin( 'plugin-rsvpmaker', { render: PluginRSVPMaker } );

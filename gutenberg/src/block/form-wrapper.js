@@ -9,13 +9,13 @@ const { RichText } = wp.blockEditor;
 const { Fragment } = wp.element;
 const { InnerBlocks, BlockControls } = wp.editor;
 const { Component } = wp.element;
-const { InspectorControls } = wp.editor;
+const { InspectorControls } = wp.blockEditor;
 const { PanelBody, TextControl, SelectControl } = wp.components;
 
 registerBlockType( 'rsvpmaker/stripe-form-wrapper', {
 	title: ( 'Stripe Form Wrapper' ), // Block title.
 	icon: 'admin-comments', 
-	category: 'layout',
+	category: 'rsvpmaker',
 	keywords: [
 		( 'Stripe' ),
 		( 'Form' ),
@@ -96,3 +96,4 @@ class StripeInspector extends Component {
 		);
 	}
 }
+

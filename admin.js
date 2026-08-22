@@ -83,31 +83,6 @@ jQuery( document ).ready(
 			}
 		);
 
-		$( document ).on(
-			'click',
-			'.rsvpmaker-nav-tab-wrapper a',
-			function() {
-				$( '.rsvpmaker-nav-tab' ).removeClass( 'nav-tab-active' );
-				$( this ).addClass( 'nav-tab-active' );
-				$( 'section.rsvpmaker' ).hide();
-				$( 'section.rsvpmaker' ).eq( $( this ).index() ).show();
-				return false;
-			}
-		);
-
-		if($('#activetab')) {
-			var activetab = '#'+$('#activetab').val();
-			$( 'section.rsvpmaker' ).hide();
-			$( 'section' + activetab ).show();
-		}
-		else {
-			var active = $( '.nav-tab-active' );
-			if (active) {
-			var activetab = active.attr('href');
-			$( 'section.rsvpmaker' ).hide();
-			$( 'section' + activetab ).show();
-			}
-		}
 
 		$(
 			function() {
@@ -234,30 +209,66 @@ jQuery( document ).ready(
 			}
 		);
 
-		$( '.end_time' ).hide();
-
-		$( '.end_time_type' ).each(
-			function() {
-				var type   = $( this ).val();
-				var target = $( this ).attr( 'id' ).replace( 'end_time_type','end_time' );
-				if ((type == 'set') || (type.search( 'ulti' ) > 0)) {
-					$( '#' + target ).show();
-				}
-			}
-		);
-
 		$( '.end_time_type' ).change(
 			function() {
 				var type   = $( this ).val();
-				var target = $( this ).attr( 'id' ).replace( 'end_time_type','end_time' );
 				if ((type == 'set') || (type.search( 'ulti' ) > 0)) {
-					default_end_time( target );
-					$( '#' + target ).show();
+					$( '#endtimespan').show();
 				} else {
-					$( '#' + target ).hide();
+					$( '#endtimespan').hide();
 				}
 			}
 		);
+
+		$('#newrsvptime').change(function() {
+			var time = $( this ).val();
+			var date = new Date('2000-01-01T'+time);
+			date.setTime(date.getTime()+(60*60*1000));
+			$('#rsvpendtime').val(date.toLocaleTimeString('en-GB'));
+		});
+		
+		$('.quick-rsvp-date').change( function() {
+			let datetext = $(this).val();
+			let count = parseInt($(this).attr('count'));
+			console.log(datetext);
+			console.log(count);
+			$('.quick-rsvp-date').each(
+				function (i) {
+					if(i > count)
+					$(this).val(datetext);
+				}
+			);
+		});
+
+		$('.quick-rsvp-time').change( function() {
+			let timetext = $(this).val();
+			let count = parseInt($(this).attr('count'));
+			console.log('start:'+timetext);
+			console.log(count);
+			var date = new Date('2000-01-01T'+timetext);
+			date.setTime(date.getTime()+(60*60*1000));
+			console.log(date);
+			$('#quick-rsvp-time-end-'+count).val(date.toLocaleTimeString('en-GB'));
+			$('.quick-rsvp-time').each(
+				function(i) {
+					if(i > count)
+					{
+						$('#quick-rsvp-time-'+i).val(date.toLocaleTimeString('en-GB'));
+						date.setTime(date.getTime()+(60*60*1000));
+						$('#quick-rsvp-time-end-'+i).val(date.toLocaleTimeString('en-GB'));
+					}
+				}
+			);
+		});
+
+		$('.quick-rsvp-time-end').change( function() {
+			let timetext = $(this).val();
+			let count = parseInt($(this).attr('count'));
+			console.log(timetext);
+			console.log(count);
+			count++;
+			$('#quick-rsvp-time-'+count).val(timetext);
+		});
 
 		function default_end_time(target) {
 			var end_id         = target.replace( 'end_time','sql-end' );
@@ -283,7 +294,7 @@ jQuery( document ).ready(
 		$( '#reset_stripe_production' ).click(
 			function(event) {
 				event.preventDefault();
-				$( '#stripe_production' ).html( '<p>Publishable Key (Production):<br /><input name="rsvpmaker_stripe_keys[pk]" value=""></p><p>Secret Key (Production):<br /><input name="rsvpmaker_stripe_keys[sk]" value=""></p>' );
+				$( '#stripe_production' ).html( '<p>Publishable Key (Production):<br /><input name="_keys[pk]" value=""></p><p>Secret Key (Production):<br /><input name="rsvpmaker_stripe_keys[sk]" value=""></p>' );
 			}
 		);
 
@@ -669,3 +680,7 @@ $('.stripe_keys').change( function() {
 	
 });
 
+function showPopupOptions() {
+	document.getElementById('show_popup_options').style = 'display: block';
+	document.getElementById('show_popup_options_checkbox').style = 'display: none';
+}

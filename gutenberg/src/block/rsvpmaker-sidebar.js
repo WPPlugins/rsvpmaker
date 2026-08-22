@@ -3,7 +3,7 @@
 const { subscribe } = wp.data;
 const { DateTimePicker } = wp.components;
 const { Panel, PanelBody, PanelRow } = wp.components;
-import {MetaDateControl, MetaEndDateControl, MetaTextControl, MetaSelectControl, MetaRadioControl, MetaFormToggle} from './metadata_components.js';
+import {MetaDateControl, MetaEndDateControl, MetaTextControl, MetaSelectControl, MetaRadioControl, MetaFormToggle, MetaTimeLord, MetaEndDateTimeControl} from './metadata_components.js';
 
 var el = wp.element.createElement;
 const { __ } = wp.i18n; // Import __() from wp.i18n
@@ -16,6 +16,7 @@ function related_link() {
 	return <div class="rsvp_related_links"><p><a href={rsvpmaker_ajax.rsvpmaker_details} >RSVP and {__('Event Options','rsvpmaker')}</a></p></div>;	
 	}
 
+	
 const RSVPMakerSidebarPlugin = function() {
 if(typeof rsvpmaker_ajax === 'undefined')
 	return null; //not an rsvpmaker post
@@ -52,15 +53,15 @@ if(rsvpmaker_ajax.special)
 			wp.editPost.PluginPostStatusInfo,
 			{},
 <div>
-{(!rsvpmaker_ajax.special && !rsvpmaker_ajax.template_msg && 
+{(!rsvpmaker_ajax.special && (rsvpmaker.post_type == 'rsvpmaker') && 
 <div>
 <h3>RSVPMaker {__('Event Date','rsvpmaker')}</h3>
 {rsvpmaker_ajax.top_message}
 <MetaDateControl metaKey='_rsvp_dates' />
-<MetaEndDateControl type="date" statusKey="_firsttime" timeKey="_endfirsttime" />
+<MetaEndDateTimeControl />
 </div>
 )}
-{(rsvpmaker_ajax.projected_url && <div>
+{((rsvpmaker.post_type == 'rsvpmaker_template') && <div>
 <h3>RSVPMaker Template <a href={rsvpmaker_ajax.projected_url}>(Create/Update)</a></h3>
 {rsvpmaker_ajax.top_message}
 			<div class="sked_frequency">
@@ -205,6 +206,11 @@ if(rsvpmaker_ajax.special)
 					] }
 				/>
 			<MetaEndDateControl type="template" statusKey="_sked_duration" timeKey="_sked_end" />
+			<p><MetaFormToggle
+		label="Auto Add Dates" 
+		metaKey="rsvpautorenew"
+		help="Automatically add dates according to this schedule"
+		/></p>
 			</div>	
 )}
 <MetaFormToggle
@@ -241,7 +247,7 @@ function RSVPPluginPostPublishPanel() {
     );
 }
 
-if(typeof rsvpmaker_ajax !== 'undefined')
+if((rsvpmaker.post_type == 'rsvpmaker') || (rsvpmaker.post_type == 'rsvpmaker_template'))
 wp.plugins.registerPlugin( 'rsvpmaker-sidebar-postpublish', {
 	render: RSVPPluginPostPublishPanel,
 } );
@@ -311,7 +317,38 @@ if((typeof rsvpmaker_ajax !== 'undefined' ) && rsvpmaker_ajax.projected_url) {
 			]
 		}
 	);
+	wp.data.dispatch('core/notices').createNotice(
+		'info', // Can be one of: success, info, warning, error.
+		__('After updating this template, click'), // Text string to display.
+		{
+			id: 'rsvptemplateupdatesnack', //assigning an ID prevents the notice from being added repeatedly
+			type: 'snackbar',
+			isDismissible: true, // Whether the user can dismiss the notice.
+			// Any actions the user can perform.
+			actions: [
+				{
+					url: newurl,
+					label: __('New Event based on template'),
+				},
+				{
+					label: ' or to update series ',
+				},
+				{
+					url: rsvpmaker_ajax.projected_url,
+					label: __('Create / Update events'),
+				},
+			]
+		}
+	);
+
 			}
 } );
 	
+}
+
+if((rsvpmaker.post_type == 'rsvpmaker') || (rsvpmaker.post_type == 'rsvpmaker_template')) {
+	const isEditorSidebarOpened = wp.data.select( 'core/edit-post' ).isEditorSidebarOpened();
+	if ( ! isEditorSidebarOpened ) {
+	  wp.data.dispatch( 'core/edit-post' ).openGeneralSidebar('edit-post/document');
+	}
 }

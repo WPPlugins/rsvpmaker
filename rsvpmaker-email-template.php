@@ -14,10 +14,10 @@ global $email_context;
 $email_context = true;
 
 $mail['html'] = $html = rsvpmaker_template_inline();
+
 $text = get_post_meta($post->ID,'_rsvpmail_text',true);
 
 	$cron = get_post_meta( $post->ID, 'rsvpmaker_cron_email', true );
-
 	$subject = $post->post_title;
 
 	$notekey = get_rsvp_notekey();
@@ -62,10 +62,6 @@ if ( $chosen ) {
 	}
 }
 
-
-
-
-
 global $rsvpmaker_cron_context;
 
 if ( isset( $_GET['cronic'] ) && current_user_can( 'publish_rsvpemails' ) ) {
@@ -73,20 +69,14 @@ if ( isset( $_GET['cronic'] ) && current_user_can( 'publish_rsvpemails' ) ) {
 	$rsvpmaker_cron_context = (int) $_GET['cronic'];
 }
 
-
-
 $cron_active = empty( $cron['cron_active'] ) ? 0 : $cron['cron_active'];
 
 $cron_active = apply_filters( 'rsvpmaker_cron_active', $cron_active, $cron );
-
-
 
 if ( ! empty( $_GET['debug'] ) ) {
 
 	echo "<p>active: $cron_active </p>";
 }
-
-
 
 if ( $rsvpmaker_cron_context && $cron_active ) {
 
@@ -126,8 +116,6 @@ if ( $rsvpmaker_cron_context && $cron_active ) {
 
 		return;
 	}
-
-
 
 	if ( $cron['cron_mailchimp'] && ( $rsvpmaker_cron_context == 2 ) ) {
 
@@ -253,10 +241,37 @@ if ( $rsvpmaker_cron_context && $cron_active ) {
 
 	}
 }
+$html = preg_replace('/<img [^>]+srcset[^>]+>/m','',$html);
+$html = preg_replace('/<\/{0,1}noscript>/','',$html);
 
 $preview = str_replace( '*|MC:SUBJECT|*', 'Email: ' . $post->post_title, $html );
-$preview = preg_replace( '/<body[^>]*>/', '$0' . '<div id="email-preview-background" style="width: 100%; margin: 0; padding: 5px; color: #fff; background-color: #000;"> <p>Email Preview: '.$post->post_title.'</p> <div id="email-preview-wrapper" style="max-width: 700px; margin-left: auto; margin-right: auto; color: #000; background-color: #fff;">', $preview );
+$preview = str_replace('</head>',"<link rel='stylesheet' href=".'"'.admin_url('load-styles.php?c=1&amp;dir=ltr&amp;load%5Bchunk_0%5D=dashicons,admin-bar').'" type="text/css" media=\'all\' />
+<style>
+#email-content {
+	max-width: 800px;
+	margin-left:auto;
+	margin-right: auto;
+	background-color: #fff;
+	color: #000;
+	padding: 10px;
+}
+#control-wrapper, #control-wrapper p, #control-wrapper div {
+	font-size: 16px;
+	font-family: Arial;
+	font-style: normal;
+	font-weigth: normal;
+}
+button {
+	background-color: darkblue;
+	color: white;
+	border-radius: 5px;
+}
+</style>', $preview);
+$preview = preg_replace( '/<body[^>]*>/', '$0' . '<div id="email-preview-background" style="width: 100%; margin: 0; padding-top: 50px; color: #fff; background-color: #000;"><div id="email-preview-wrapper" style="max-width: 700px; margin-left: auto; margin-right: auto; color: #000; background-color: #fff; padding-top: 5px;border-radius: 25px; padding:25px; margin-bottom: 25px;">', $preview );
 $preview = str_replace('</body>','</div></div></body>',$preview);
+
+if(isset($_GET['cancel_promo']) && rsvpmaker_verify_nonce())
+	wp_unschedule_hook('rsvpmailer_post_promo');
 
 if ( isset( $_GET['template_preview'] ) ) {
 
@@ -265,5 +280,6 @@ if ( isset( $_GET['template_preview'] ) ) {
 } elseif ( current_user_can( 'publish_rsvpemails' ) ) {
 		$preview = str_replace('<!-- controls go here -->',rsvpmaker_email_send_ui( $html, $text ),$preview);
 }
+$preview = rsvpmaker_personalize_email($preview,'rsvpmaker@example.com');
 /* cannot be escaped because of embedded form content. Escaping belongs in the functions that create this output variable */
 echo $preview;

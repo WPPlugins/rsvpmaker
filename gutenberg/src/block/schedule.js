@@ -8,7 +8,7 @@ const { registerBlockType } = wp.blocks;
 const { RichText } = wp.blockEditor;
 const { Fragment } = wp.element;
 const { Component } = wp.element;
-const { InspectorControls } = wp.editor;
+const { InspectorControls } = wp.blockEditor;
 const { PanelBody, DateTimePicker, SelectControl, ToggleControl, TextControl } = wp.components;
 import apiFetch from '@wordpress/api-fetch';
 const rsvptypes = [{value: '', label: 'None selected (optional)'}];
@@ -27,7 +27,7 @@ registerBlockType( 'rsvpmaker/schedule', {
 	title: ( 'RSVPMaker Schedule' ), // Block title.
     icon: 'admin-comments',
     description: __('Daily schedule of events'),
-	category: 'layout',
+	category: 'rsvpmaker',
 	keywords: [
 		( 'RSVPMaker' ),
 		( 'Event' ),
