@@ -1,1 +1,7 @@
-<?php return array('dependencies' => array('react-jsx-runtime', 'wp-blocks'), 'version' => 'a168b58aef4449d05d2d');
+<?php return array(
+	'dependencies' => array(
+		'react-jsx-runtime',
+		'wp-blocks'
+	),
+	'version' => '9fa297c8a7d081ba4f66'
+);

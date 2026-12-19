@@ -2,7 +2,7 @@
 /*
 * Plugin Name: RSVPMaker
 * Plugin URI: http://www.rsvpmaker.com
-* Description: Schedule events, send invitations to your mailing list and track RSVPs. You get all your familiar WordPress editing tools with extra options for setting dates and RSVP options. Online payments with PayPal or Stripe can be added with a little extra configuration. Email invitations can be sent through MailChimp or to members of your website community who have user accounts. Recurring events can be tracked according to a schedule such as "First Monday" or "Every Friday" at a specified time, and the software will calculate future dates according to that schedule and let you track them together. <a href="options-general.php?page=rsvpmaker-admin.php">Options</a>
+* Description: Schedule events, send invitations to your mailing list and track RSVPs. You get all your familiar WordPress editing tools with extra options for setting dates and RSVP options. Online payments with PayPal or Stripe can be added with a little extra configuration. Email invitations can be sent through MailChimp or to members of your website community who have user accounts. Recurring events can be tracked according to a schedule such as "First Monday" or "Every Friday" at a specified time, and the software will calculate future dates according to that schedule and let you track them together. <a href="options-general.php?page=rsvpmaker_settings">Options</a>
 * Author: David F. Carr
 * Author URI: http://www.carrcommunications.com
 * Text Domain: rsvpmaker
@@ -10,11 +10,19 @@
 * Requires at least: 5.2
 * License:           GPL v2 or later
 * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
-* Version: 11.9
+* Version: 12.4.4
 */
 
 function get_rsvpversion() {
-	return '11.9';
+	return '12.4.4';
+}
+
+if ( ! defined( 'RSVPMAKER_NONCE_FIELD' ) ) {
+	define( 'RSVPMAKER_NONCE_FIELD', 'timelord' );
+}
+
+if ( ! defined( 'RSVPMAKER_NONCE_ACTION' ) ) {
+	define( 'RSVPMAKER_NONCE_ACTION', 'galifrey' );
 }
 
 global $wp_version;
@@ -22,10 +30,6 @@ global $default_tz;
 global $rsvpmaker_event;
 global $rsvpmakers;
 $default_tz = date_default_timezone_get();
-
-if ( version_compare( $wp_version, '3.0', '<' ) ) {
-	exit( __( 'RSVPmaker plugin requires WordPress 3.0 or greater', 'rsvpmaker' ) );
-}
 
 function rsvpmaker_load_plugin_textdomain() {
 	load_plugin_textdomain( 'rsvpmaker', false, basename( dirname( __FILE__ ) ) . '/translations/' );
@@ -39,12 +43,17 @@ $locale = get_locale();
 
 function rsvp_options_defaults() {
 
-	global $rsvp_options;
+	global $rsvp_options, $wpdb;
 
 	if ( empty( $rsvp_options ) ) {
 		$rsvp_options = array();
 	}
 
+	if(empty($rsvp_options['rsvpmaker_roles_set'])) 
+	{
+		add_rsvpemail_caps();
+		rsvpmaker_roles();
+	}
 	// defaults
 
 	$rsvp_defaults = array(
@@ -77,15 +86,13 @@ function rsvp_options_defaults() {
 
 		'login_required'                    => false,
 
-		'rsvp_captcha'                      => false,
-
 		'show_attendees'                    => false,
 
 		'convert_timezone'                  => false,
 
 		'add_timezone'                      => false,
 
-		'rsvp_form_title'                   => __( 'RSVP Now!', 'rsvpmaker' ),
+		'rsvp_form_title'                   => esc_html__( 'RSVP Now!', 'rsvpmaker' ),
 
 		'defaulthour'                       => '19',
 
@@ -111,12 +118,15 @@ function rsvp_options_defaults() {
 
 		'rsvpmaker_send_confirmation_email' => true,
 
-		'update_rsvp'                       => __( 'Update RSVP', 'rsvpmaker' ),
+		'update_rsvp'                       => esc_html__( 'Update RSVP', 'rsvpmaker' ),
 		'rsvp_recaptcha_site_key' => '',
 		'rsvp_recaptcha_secret' => '',
+		'rsvp_recaptcha_version' => '',
+		'rsvp_recaptcha_network_share' => false,
 		'debug' => false,
 		'payment_gateway' => 'Cash or Custom',
 		'report_security' => 'publish_rsvpmakers',
+		'rsvpmaker_roles_set' => true,
 	);
 
 	$update = false;
@@ -142,6 +152,15 @@ function rsvp_options_defaults() {
 			$update = true;
 		}
 	}
+
+	if ( is_multisite() && ! is_main_site() ) {
+		$main_options = get_blog_option( 1, 'RSVPMAKER_Options', array() );
+		if ( ! empty( $main_options['rsvp_recaptcha_network_share'] ) ) {
+			$rsvp_options['rsvp_recaptcha_site_key'] = isset( $main_options['rsvp_recaptcha_site_key'] ) ? sanitize_text_field( $main_options['rsvp_recaptcha_site_key'] ) : '';
+			$rsvp_options['rsvp_recaptcha_secret'] = isset( $main_options['rsvp_recaptcha_secret'] ) ? sanitize_text_field( $main_options['rsvp_recaptcha_secret'] ) : '';
+			$rsvp_options['rsvp_recaptcha_version'] = isset( $main_options['rsvp_recaptcha_version'] ) ? sanitize_text_field( $main_options['rsvp_recaptcha_version'] ) : '';
+		}
+	}
 	$rsvp_options['rsvplink'] = get_rsvp_link();
 	$rsvp_options['rsvp_button'] = get_option('rsvpmaker_link_template_post');
 	$rsvp_options['rsvplink_edit'] = admin_url('post.php?action=edit&post='.$rsvp_options['rsvp_button']);
@@ -164,6 +183,9 @@ function rsvp_options_defaults() {
 		$rsvp_options['rsvp_to'] = $current_user->user_email;
 
 	}
+
+	//fix any forms assigned the wrong post type
+	$wpdb->query("update $wpdb->posts set post_type='rsvpmaker_form' where post_content LIKE '%wp:rsvpmaker/formfield%' and post_content LIKE '%\"slug\":\"first\"%' AND (post_type != 'rsvpmaker_form' and post_type != 'revision');");
 
 	if ( empty( $rsvp_options['rsvp_form'] ) || isset( $_GET['reset_form'] ) ) {
 
@@ -193,23 +215,23 @@ function rsvp_options_defaults() {
 
 		} else {
 
-			$form = '<p><label>' . __( 'Email', 'rsvpmaker' ) . ':</label> [rsvpfield textfield="email" required="1"]</p>
+			$form = '<p><label>' . esc_html__( 'Email', 'rsvpmaker' ) . ':</label> [rsvpfield textfield="email" required="1"]</p>
 
-		<p><label>' . __( 'First Name', 'rsvpmaker' ) . ':</label> [rsvpfield textfield="first" required="1"]</p>
+		<p><label>' . esc_html__( 'First Name', 'rsvpmaker' ) . ':</label> [rsvpfield textfield="first" required="1"]</p>
 
-		<p><label>' . __( 'Last Name', 'rsvpmaker' ) . ':</label> [rsvpfield textfield="last" required="1"]</p>
+		<p><label>' . esc_html__( 'Last Name', 'rsvpmaker' ) . ':</label> [rsvpfield textfield="last" required="1"]</p>
 
 		[rsvpprofiletable show_if_empty="phone"]
 
-		<p><label>' . __( 'Phone', 'rsvpmaker' ) . ':</label> [rsvpfield textfield="phone" size="20"]</p>
+		<p><label>' . esc_html__( 'Phone', 'rsvpmaker' ) . ':</label> [rsvpfield textfield="phone" size="20"]</p>
 
-		<p><label>' . __( 'Phone Type', 'rsvpmaker' ) . ':</label> [rsvpfield selectfield="phone_type" options="Work Phone,Mobile Phone,Home Phone"]</p>
+		<p><label>' . esc_html__( 'Phone Type', 'rsvpmaker' ) . ':</label> [rsvpfield selectfield="phone_type" options="Work Phone,Mobile Phone,Home Phone"]</p>
 
 		[/rsvpprofiletable]
 
 		[rsvpguests]
 
-		<p>' . __( 'Note', 'rsvpmaker' ) . ':<br />
+		<p>' . esc_html__( 'Note', 'rsvpmaker' ) . ':<br />
 
 		<textarea name="note" cols="60" rows="2" id="note">[rsvpnote]</textarea></p>';
 
@@ -223,7 +245,7 @@ function rsvp_options_defaults() {
 
 		$data['post_author'] = 1;
 
-		$data['post_type'] = 'rsvpmaker';
+		$data['post_type'] = 'rsvpmaker_form';
 
 		$rsvp_options['rsvp_form'] = wp_insert_post( $data );
 
@@ -239,7 +261,7 @@ function rsvp_options_defaults() {
 
 		$data['post_status'] = 'publish';
 
-		$data['post_type'] = 'rsvpmaker';
+		$data['post_type'] = 'rsvpmaker_form';
 
 		$data['post_author'] = 1;
 
@@ -263,7 +285,7 @@ function rsvp_options_defaults() {
 
 	if ( ! strpos( $rsvp_options['rsvplink'], '</a>' ) ) {
 
-		$rsvp_options['rsvplink'] = '<p><a style="width: 8em; display: block; border: medium inset #FF0000; text-align: center; padding: 3px; background-color: #0000FF; color: #FFFFFF; font-weight: bolder; text-decoration: none;" class="rsvplink" href="%s">' . __( 'RSVP Now!', 'rsvpmaker' ) . '</a></p>';
+		$rsvp_options['rsvplink'] = '<p><a style="width: 8em; display: block; border: medium inset #FF0000; text-align: center; padding: 3px; background-color: #0000FF; color: #FFFFFF; font-weight: bolder; text-decoration: none;" class="rsvplink" href="%s">' . esc_html__( 'RSVP Now!', 'rsvpmaker' ) . '</a></p>';
 
 		$update = true;
 
@@ -273,7 +295,7 @@ function rsvp_options_defaults() {
 
 		$message = '<!-- wp:paragraph -->
 
-<p>' . __( 'Thank you!', 'rsvpmaker' ) . '</p>
+<p>' . esc_html__( 'Thank you!', 'rsvpmaker' ) . '</p>
 
 <!-- /wp:paragraph -->';
 
@@ -320,7 +342,7 @@ function rsvpmaker_normalize_postmark_options( $value ) {
 		$value = array();
 	}
 
-	$integer_fields = array( 'restricted' );
+	$integer_fields = array( 'restricted', 'postmark_network_share', 'postmark_override_local' );
 	foreach ( $integer_fields as $field ) {
 		$value[ $field ] = isset( $value[ $field ] ) ? (int) $value[ $field ] : 0;
 	}
@@ -407,6 +429,7 @@ function rsvpmaker_register_settings( $properties, $defaults ) {
 		'webhook' => array( 'type' => 'string' ),
 		'sandbox_pk' => array( 'type' => 'string' ),
 		'sandbox_sk' => array( 'type' => 'string' ),
+		'mode' => array( 'type' => 'string' ),
 	);
 	$stripe_schema  = array(
 		'type'                 => 'object',
@@ -418,7 +441,7 @@ function rsvpmaker_register_settings( $properties, $defaults ) {
 		'rsvpmaker_stripe_keys',
 		array(
 			'type'              => 'object',
-			'default'           => array('sk'=>'','pk'=>'','webhook'=>'','sandbox_pk'=>'','sandbox_sk'=>''),
+			'default'           => array('sk'=>'','pk'=>'','webhook'=>'','sandbox_pk'=>'','sandbox_sk'=>'','mode'=>'production'),
 			'sanitize_callback' => 'rsvpmaker_sanitize_options',
 			'show_in_rest'      => array(
 				'schema' => $stripe_schema,
@@ -443,7 +466,7 @@ function rsvpmaker_register_settings( $properties, $defaults ) {
 	);
 	register_setting(
 		'options',
-		'rsvpmaker_paypal_keys',
+		'rsvpmaker_paypal_rest_keys',
 		array(
 			'type'              => 'object',
 			'default'           => array('client_id'=>'','client_secret'=>'','webhook'=>'','sandbox_client_id'=>'','sandbox_client_secret'=>'','funding_sources'=>'','excluded_funding_sources'=>'','mode'=>'','sandbox'=>0),
@@ -459,6 +482,7 @@ function rsvpmaker_register_settings( $properties, $defaults ) {
 		'webhook' => array( 'type' => 'string' ),
 		'sandbox_pk' => array( 'type' => 'string' ),
 		'sandbox_sk' => array( 'type' => 'string' ),
+		'mode' => array( 'type' => 'string' ),
 	);
 	$stripe_schema  = array(
 		'type'                 => 'object',
@@ -470,7 +494,7 @@ function rsvpmaker_register_settings( $properties, $defaults ) {
 		'rsvpmaker_stripe_keys',
 		array(
 			'type'              => 'object',
-			'default'           => array('sk'=>'','pk'=>'','webhook'=>'','sandbox_pk'=>'','sandbox_sk'=>''),
+			'default'           => array('sk'=>'','pk'=>'','webhook'=>'','sandbox_pk'=>'','sandbox_sk'=>'','mode'=>'production'),
 			'sanitize_callback' => 'rsvpmaker_sanitize_options',
 			'show_in_rest'      => array(
 				'schema' => $stripe_schema,
@@ -479,10 +503,7 @@ function rsvpmaker_register_settings( $properties, $defaults ) {
 	);
 	$chimp_properties = array(
 		'chimp-key' => array( 'type' => 'string' ),
-		'email-name' => array( 'type' => 'string' ),
-		'email-from' => array( 'type' => 'string' ),
-		'company' => array( 'type' => 'string' ),
-		'mailing_address' => array( 'type' => 'string' ),
+		'chimp-list' => array( 'type' => 'string' ),
 		'chimplist' => array( 'type' => 'string' ),
 		'add_notify' => array( 'type' => 'string' ),
 		'chimp_add_new_users' => array( 'type' => 'boolean' ),
@@ -497,10 +518,41 @@ function rsvpmaker_register_settings( $properties, $defaults ) {
 		'chimp',
 		array(
 			'type'              => 'object',
-			'default'           => array('chimp-key'=>'','email-name'=>'','email-from'=>'','company'=>'','mailing_address'=>'','chimplist'=>'','add_notify'=>get_option('admin_email'),'chimp_add_new_users'=>false),
+			'default'           => array('chimp-key'=>'','chimp-list'=>'','chimplist'=>'','add_notify'=>get_option('admin_email'),'chimp_add_new_users'=>false),
 			'sanitize_callback' => 'rsvpmaker_sanitize_options',
 			'show_in_rest'      => array(
 				'schema' => $chimp_schema,
+			),
+		)
+	);
+
+	$email_from_properties = array(
+		'email-from' => array( 'type' => 'string' ),
+		'email-name' => array( 'type' => 'string' ),
+		'company' => array( 'type' => 'string' ),
+		'mailing_address' => array( 'type' => 'string' ),
+		'rsvpmail_list_rsvpmodal_on' => array( 'type' => 'boolean' ),
+	);
+	$email_from_schema = array(
+		'type'                 => 'object',
+		'properties'           => $email_from_properties,
+		'additionalProperties' => true,
+	);
+	register_setting(
+		'options',
+		'rsvpemail_from_settings',
+		array(
+			'type'              => 'object',
+			'default'           => array(
+				'email-from' => get_option( 'admin_email' ),
+				'email-name' => get_option( 'blogname' ),
+				'company' => get_option( 'blogname' ),
+				'mailing_address' => get_option( 'mailing_address', '' ),
+				'rsvpmail_list_rsvpmodal_on' => false,
+			),
+			'sanitize_callback' => 'rsvpmaker_sanitize_options',
+			'show_in_rest'      => array(
+				'schema' => $email_from_schema,
 			),
 		)
 	);
@@ -517,6 +569,10 @@ $postmark_properties['handle_incoming'] = array( 'type' => 'string' );
 $postmark_defaults['handle_incoming'] = '';
 $postmark_properties['restricted'] = array( 'type' => 'integer' );
 $postmark_defaults['restricted'] = 0;
+	$postmark_properties['postmark_network_share'] = array( 'type' => 'integer' );
+	$postmark_defaults['postmark_network_share'] = 0;
+	$postmark_properties['postmark_override_local'] = array( 'type' => 'integer' );
+	$postmark_defaults['postmark_override_local'] = 0;
 	$postmark_properties['enabled'] = array(
 		'type'  => 'array',
 		'items' => array( 'type' => 'string' ),
@@ -605,8 +661,6 @@ function rsvpmaker_defaults_for_post( $post_id, $filter = [] ) {
 
 		'login_required'                    => '_rsvp_login_required',
 
-		'rsvp_captcha'                      => '_rsvp_captcha',
-
 		'show_attendees'                    => '_rsvp_show_attendees',
 
 		'convert_timezone'                  => '_convert_timezone',
@@ -654,8 +708,6 @@ function get_rsvpmaker_custom( $post_id ) {
 		'rsvp_max'                          => '_rsvp_max',
 
 		'login_required'                    => '_rsvp_login_required',
-
-		'rsvp_captcha'                      => '_rsvp_captcha',
 
 		'show_attendees'                    => '_rsvp_show_attendees',
 
@@ -711,6 +763,7 @@ function rsvpmaker_includes() {
 	include $rsvpmaker_dir . 'rsvpmaker-template.php';
 	include $rsvpmaker_dir . 'mailchimp-api-master/src/MailChimp.php';
 	include $rsvpmaker_dir . 'rsvpmaker-email.php';
+	include $rsvpmaker_dir . 'rsvpmaker-email-subscriptions.php';
 	include $rsvpmaker_dir . 'rsvpmaker-privacy.php';
 	include $rsvpmaker_dir . 'rsvpmaker-actions.php';
 	include $rsvpmaker_dir . 'rsvpmaker-form.php';
@@ -723,8 +776,11 @@ function rsvpmaker_includes() {
 	include $rsvpmaker_dir . 'rsvpmaker-ical.php';
 	include $rsvpmaker_dir . 'rsvpmaker-postmark.php';
 	include $rsvpmaker_dir . 'holidays.php';
-	include $rsvpmaker_dir . '/admin/admin.php';
-	//include $rsvpmaker_dir . '/upcoming/upcoming.php';
+	include $rsvpmaker_dir . 'rsvpmaker-patterns.php';
+	include $rsvpmaker_dir . 'admin/admin.php';
+	include $rsvpmaker_dir . 'rsvpmaker-qr.php';
+	include $rsvpmaker_dir . 'rsvpmaker-agenda-item.php';
+	include $rsvpmaker_dir . 'shared.php';
 }
 
 $gateways = get_rsvpmaker_payment_options();
@@ -765,6 +821,7 @@ $sql = "CREATE TABLE `{$wpdb->prefix}rsvpmaker` (
   `note` text   CHARACTER SET  utf8 COLLATE utf8_general_ci NOT NULL,
   `participants` INT NOT NULL DEFAULT '0',
   `user_id` INT NOT NULL DEFAULT '0',
+  `form_id` INT NOT NULL DEFAULT '0',
   `timestamp` timestamp NOT NULL default CURRENT_TIMESTAMP on update CURRENT_TIMESTAMP,
   PRIMARY KEY  (`id`)
 ) ENGINE=MyISAM  DEFAULT CHARSET=utf8;
@@ -792,9 +849,11 @@ CREATE TABLE `{$wpdb->prefix}rsvpmailer_blocked` (
 `ID` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 `email` varchar(100) NOT NULL DEFAULT '',
 `code` varchar(50) NOT NULL DEFAULT '',
+`message_type` varchar(100),
 `timestamp` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 PRIMARY KEY  (`ID`),
-KEY `email` (`email`)
+KEY `email` (`email`),
+KEY `message_type` (`message_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 ";
 $dbversion = hash('sha256', $sql);
@@ -805,7 +864,7 @@ if(!empty($rsvp_options['dbversion']) && ($dbversion == $rsvp_options['dbversion
 $rsvp_options['dbversion'] = $dbversion;
 
 $result = dbDelta($sql);
-error_log('rsvpmaker dbDelata '.var_export($result,true));
+// error_log('rsvpmaker dbDelata '.var_export($result,true));
 rsvpmail_problem_init();
 
 	
@@ -860,9 +919,21 @@ register_deactivation_hook( __FILE__, 'rsvpmaker_deactivate' );
 add_filter('single_template_hierarchy','rsvpmaker_single_template_hierarchy');
 function rsvpmaker_single_template_hierarchy($templates) {
 	global $post;
+	
+	// Ensure rsvpemail posts use the email template, not the theme's single.php
+	// This prevents front-end elements (header, nav, etc.) from appearing in the editor or when viewing the post
+	if(isset($post->post_type) && ($post->post_type == 'rsvpemail')) {
+		if(strpos($templates[0],'php')) {
+			$templates = array(WP_PLUGIN_DIR . '/rsvpmaker/rsvpmaker-email-template.php');
+		}
+		else {
+			$templates = array('rsvpmaker-email-template');
+		}
+		return $templates;
+	}
+	
 	if(isset($post->post_type) && ($post->post_type == 'rsvpmaker'))
 	{
-		error_log('rsvpmaker single template '.var_export($templates,true));
 		$index = strpos($templates[0],'php') ? array_search('single.php',$templates) : array_search('single',$templates);
 		// prefer the page template, doesn't emphasize date posted as much in most themes
 		if($index) {
@@ -875,7 +946,6 @@ function rsvpmaker_single_template_hierarchy($templates) {
 			$templates[] = 'single';
 			}
 		}
-		error_log('rsvpmaker single template modified '.var_export($templates,true));
 	}
 	return $templates;
 }
@@ -1091,13 +1161,11 @@ function rsvpmaker_sc_after_charge( $charge_response ) {
 
 	$row = $wpdb->get_row( $wpdb->prepare("SELECT * FROM %i WHERE id=%d",$wpdb->prefix.'rsvpmaker',$rsvp_id), ARRAY_A );
 
-	$message = sprintf( '<p>%s ' . __( 'payment for', 'rsvpmaker' ) . ' %s %s ' . __( ' c/o Stripe transaction', 'rsvpmaker' ) . ' %s<br />' . __( 'Post ID', 'rsvpmaker' ) . ': %s<br />' . __( 'Time', 'rsvpmaker' ) . ': %s</p>', esc_html( $charge ), esc_html( $row['first'] ), esc_html( $row['last'] ), esc_html( $tx_id ), esc_html( $event ), date( 'r' ) );
+	$message = sprintf( '<p>%s ' . esc_html__( 'payment for', 'rsvpmaker' ) . ' %s %s ' . esc_html__( ' c/o Stripe transaction', 'rsvpmaker' ) . ' %s<br />' . esc_html__( 'Post ID', 'rsvpmaker' ) . ': %s<br />' . esc_html__( 'Time', 'rsvpmaker' ) . ': %s</p>',  esc_html( $charge ),  esc_html( $row['first'] ),  esc_html( $row['last'] ),  esc_html( $tx_id ),  esc_html( $event ), date( 'r' ) );
 
 	add_post_meta( $event, '_paypal_log', $message );
 
 }
-
-
 
 function add_rsvpmaker_roles() {
 
@@ -1147,7 +1215,6 @@ function add_rsvpmaker_roles() {
 	}
 
 }
-
 
 function rsvpmaker_dequeue_script() {
 

@@ -41,7 +41,7 @@ function rsvpmaker_stripecharge( $atts ) {
 
 	global $current_user, $rsvp_options;
 
-	$vars['description'] = ( ! empty( $atts['description'] ) ) ? $atts['description'] : __( 'charge from', 'rsvpmaker' ) . ' ' . get_bloginfo( 'name' );
+	$vars['description'] = ( ! empty( $atts['description'] ) ) ? $atts['description'] :  esc_html__( 'charge from', 'rsvpmaker' ) . ' ' . get_bloginfo( 'name' );
 
 	$vars['paymentType'] = $paymentType = ( empty( $atts['paymentType'] ) ) ? 'once' : $atts['paymentType'];
 
@@ -167,24 +167,24 @@ function rsvpmaker_stripe_form( $vars, $show = false ) {
 	elseif ( isset( $vars['paymentType'] ) && ( $vars['paymentType'] == 'donation' ) ) {
 		if(isset($_GET['amount']))
 			$vars['amount'] = sanitize_text_field($_GET['amount']); //needed when both Stripe and PayPal are active
-		$output = sprintf( '<form action="%s" method="get">%s (%s, %s %s): <input type="text" name="amount" value="%s"><br />%s<br /><textarea name="stripenote" cols="80" rows="2"></textarea><br /><input type="hidden" name="txid" value="%s"><input type="hidden" name="sb" value="%s"><button class="stripebutton">%s</button>%s</form>', $url, __( 'Amount', 'rsvpmaker' ), esc_attr( strtoupper( $vars['currency'] ) ), __('minimum','rsvpmaker'), $rsvp_options['payment_minimum'], esc_attr( $vars['amount'] ), __('Note','rsvpmaker'), esc_attr( $idempotency_key ), esc_attr( $sandbox ), __( 'Pay with Card' ), rsvpmaker_nonce('return') );
+		$output = sprintf( '<form action="%s" method="get">%s (%s, %s %s): <input type="text" name="amount" value="%s"><br />%s<br /><textarea name="stripenote" cols="80" rows="2"></textarea><br /><input type="hidden" name="txid" value="%s"><input type="hidden" name="sb" value="%s"><button class="stripebutton">%s</button>%s</form>', $url, esc_html__( 'Amount', 'rsvpmaker' ), esc_attr( strtoupper( $vars['currency'] ) ), esc_html__('minimum','rsvpmaker'), $rsvp_options['payment_minimum'], esc_attr( $vars['amount'] ), esc_html__('Note','rsvpmaker'), esc_attr( $idempotency_key ), esc_attr( $sandbox ), esc_html__( 'Pay with Card' ), wp_nonce_field( RSVPMAKER_NONCE_ACTION, RSVPMAKER_NONCE_FIELD, true, false ) );
 	} 
 	elseif(isset($vars['returnurl'])) {
 		$param = ['txid'=>$idempotency_key, 'sb' =>$sandbox];
 		return add_query_arg($param,$url);
 	}
 	else {
-		$output = sprintf( '<form action="%s" method="get"><input type="hidden" name="txid" value="%s"><input type="hidden" name="sb" value="%s"><button class="stripebutton">%s</button>%s</form>', $url, esc_attr( $idempotency_key ), esc_attr( $sandbox ), __( 'Pay with Card' ), rsvpmaker_nonce('return') );
+		$output = sprintf( '<form action="%s" method="get"><input type="hidden" name="txid" value="%s"><input type="hidden" name="sb" value="%s"><button class="stripebutton">%s</button>%s</form>', $url, esc_attr( $idempotency_key ), esc_attr( $sandbox ), esc_html__( 'Pay with Card' ), wp_nonce_field( RSVPMAKER_NONCE_ACTION, RSVPMAKER_NONCE_FIELD, true, false ) );
 	}
 
 	if(!empty($vars['paypal'])) {
-		$output .= '<p>'. __('Credit card processing by Stripe','rsvpmaker').'</p>'.rsvpmaker_paypay_button_embed($vars);
+		$output .= '<p>'. esc_html__('Credit card processing by Stripe','rsvpmaker').'</p>'.rsvpmaker_paypal_button_embed($vars);
 	}
 
 	if ( $show ) {
 		if(isset($_GET['amount']))
 			$vars['amount'] = sanitize_text_field($_GET['amount']); //needed when both Stripe and PayPal are active
-		$output .= sprintf( '<p>%s%s %s<br />%s</p>', $currency_symbol, esc_html( $vars['amount'] ), esc_html( $vars['currency'] ), esc_html( $vars['description'] ) );
+		$output .= sprintf( '<p>%s%s %s<br />%s</p>', $currency_symbol,  esc_html( $vars['amount'] ),  esc_html( $vars['currency'] ),  esc_html( $vars['description'] ) );
 	}
 
 	return $output;
@@ -280,6 +280,22 @@ function rsvpmaker_stripe_validate($public, $secret) {
 function rsvpmaker_stripe_checkout() {
 
 	global $post, $rsvp_options, $current_user;
+	
+	// Enqueue the static Stripe checkout script
+	wp_enqueue_script(
+		'rsvpmaker-stripe-checkout',
+		plugins_url('assets/stripe-checkout.js', __FILE__),
+		array(),
+		get_rsvpversion(),
+		true
+	);
+	wp_enqueue_script(
+		'rsvpmaker-stripe-sdk',
+		'https://js.stripe.com/v3/',
+		array(),
+		null,
+		true
+	);
 
 	$keys = get_rsvpmaker_stripe_keys();
 
@@ -291,7 +307,7 @@ function rsvpmaker_stripe_checkout() {
 	$varkey = $idempotency_key = sanitize_text_field( $_GET['txid'] );
 	$vars = get_option( $idempotency_key );
 	if ( empty( $vars ) ) {
-		return '<p>' . __( 'No pending payment found for', 'rsvpmaker' ) . ' ' . esc_html( $idempotency_key ) . '</p>';
+		return '<p>' . esc_html__( 'No pending payment found for', 'rsvpmaker' ) . ' ' .  esc_html( $idempotency_key ) . '</p>';
 	}
 
 	if ( !empty($vars['paymentType']) && ($vars['paymentType'] == 'donation') ) {
@@ -355,7 +371,7 @@ function rsvpmaker_stripe_checkout() {
 		$currency_symbol = '€';
 	}
 
-	$paylabel = __( 'Pay', 'rsvpmaker' ) . ' ' . $currency_symbol . esc_attr( $vars['amount'] ) . ' ' . esc_attr( strtoupper( $vars['currency'] ) );
+	$paylabel = esc_html__( 'Pay', 'rsvpmaker' ) . ' ' . $currency_symbol . esc_attr( $vars['amount'] ) . ' ' . esc_attr( strtoupper( $vars['currency'] ) );
 
 	\Stripe\Stripe::setApiKey( $secret );
 
@@ -380,25 +396,38 @@ function rsvpmaker_stripe_checkout() {
 		array( 'idempotency_key' => $idempotency_key )
 	);
 
+	// Generate a cryptographically secure token tied to this specific checkout session
+	$nonce = wp_generate_password( 32, false );
+
+	// Save it in transients for 1 hour keyed to the idempotency key/txid
+	set_transient( 'rsvpmaker_stripe_token_' . $idempotency_key, $nonce, HOUR_IN_SECONDS );
+
 	update_post_meta( $post->ID, $varkey, $vars );
 
 	$price = $vars['amount'] * 100;
+	$success_url = esc_url( rest_url( 'rsvpmaker/v1/stripesuccess/' . $idempotency_key.'?nonce=' . $nonce ) );
 
 	?>
-
-<!-- Stripe library must be loaded stripe.com per https://stripe.com/docs/js/including -->
-
-<script src="https://js.stripe.com/v3/"></script>
 
 <!-- We'll put the success / error messages in this element -->
 
 <div id="card-result" role="alert"></div>
 
-<div id="stripe-checkout-form">
+<div id="stripe-checkout-form"
+     data-stripe-checkout="true"
+     data-stripe-public-key="<?php echo esc_attr($public); ?>"
+     data-stripe-client-secret="<?php echo esc_attr($intent->client_secret); ?>"
+     data-stripe-success-url="<?php echo esc_attr($success_url); ?>"
+     data-stripe-form-id="payee-form"
+     data-stripe-card-element="card-element"
+     data-stripe-result-element="card-result"
+     data-stripe-button-id="card-button"
+     data-stripe-name-input="stripe-checkout-name"
+     data-stripe-email-input="stripe-checkout-email">
 
 <form id="payee-form">
 
-<div><input id="stripe-checkout-name" name="name" placeholder="<?php esc_html_e( 'Your Name Here', 'rsvpmaker' ); ?>" value="<?php echo esc_attr( $name ); ?>"></div>
+<div><input id="stripe-checkout-name" name="name" placeholder="<?php esc_attr_e( 'Your Name Here', 'rsvpmaker' ); ?>" value="<?php echo esc_attr( $name ); ?>"></div>
 
 <div><input id="stripe-checkout-email" name="email" placeholder="email@example.com" value="<?php echo esc_attr( $email ); ?>"></div>
 
@@ -408,7 +437,7 @@ function rsvpmaker_stripe_checkout() {
 
 </div>
 
-<p><button id="card-button" class="stripebutton" data-secret="<?php echo esc_attr( $intent->client_secret ); ?>">
+<p><button id="card-button" type="button" class="stripebutton">
 
 	<?php echo esc_html( $paylabel ); ?>
 
@@ -419,156 +448,12 @@ function rsvpmaker_stripe_checkout() {
 	<?php
 
 	if ( strpos( $public, 'test' ) && ! isset( $_GET['hidetest'] ) ) {
-		printf( '<p class="stripe-sandbox-mode">%s</p>', __( 'Stripe is in TEST mode. To simulate a transaction, use:<br />Credit card 4111 1111 1111 1111<br />Any future date<br />Any three digit CVC code<br />Any 5-digit postal code', 'rsvpmaker' ) );
+		printf( '<p class="stripe-sandbox-mode">%s</p>', wp_kses_post( __( 'Stripe is in TEST mode. To simulate a transaction, use:<br />Credit card 4111 1111 1111 1111<br />Any future date<br />Any three digit CVC code<br />Any 5-digit postal code', 'rsvpmaker' ) ) );
 	}
 
 	?>
 
 </div>
-
-<script>
-
-var stripe = Stripe('<?php echo esc_attr($public); ?>');
-
-var elements = stripe.elements();
-
-var style = {
-
-  base: {
-
-	iconColor: '#111111',
-
-	color: "#111111",
-
-	fontWeight: 400,
-
-	fontSize: '16px',
-
-	'::placeholder': {
-
-	color: '#333333',
-
-	},
-
-	'::-ms-clear': {
-
-	backgroundColor: '#fff',
-
-	},
-
-	  },
-
-	empty: {
-
-	backgroundColor: '#fff',
-
-	  },
-
-	completed: {
-
-	backgroundColor: '#eee',
-
-	  },
-
-};
-var card = elements.create("card", { style: style });
-
-card.mount("#card-element");
-
-card.addEventListener('change', ({error}) => {
-
-  const displayError = document.getElementById('card-result');
-
-  if (error) {
-
-	displayError.textContent = error.message;
-
-  } else {
-
-	displayError.textContent = '';
-
-  }
-
-});
-
-var cardFields = document.getElementById('stripe-checkout-form');
-
-var submitButton = document.getElementById('card-button');
-
-var cardResult = document.getElementById('card-result');
-
-var clientSecret = document.getElementById('card-button').getAttribute('data-secret');
-
-submitButton.addEventListener('click', function(ev) {
-ev.preventDefault();
-var name = document.getElementById('stripe-checkout-name').value;
-var email = document.getElementById('stripe-checkout-email').value;
-var successurl = '<?php echo site_url( '/wp-json/rsvpmaker/v1/stripesuccess/' . $idempotency_key ); ?>';
-if((name == '') || (email == '')){
-	cardResult.innerHTML = 'Name and email are both required';
-	return;
-}
-cardResult.innerHTML = '<?php esc_html_e( 'Please wait', 'rsvpmaker' ); ?>';
-cardResult.style.cssText = 'background-color: #fff; padding: 10px;';
-
-  stripe.confirmCardPayment(clientSecret, {
-	payment_method: {
-	  card: card,
-	  billing_details: {
-		name: name,
-		email: email,
-	  }
-	}
-  }).then(function(result) {
-	if (result.error) {
-		cardResult.innerHTML = result.error.message;
-	  console.log(result.error.message);
-	  console.log(result);
-	} else {
-	submitButton.style = 'display: none';
-	cardFields.style = 'display: none';
-	console.log(result);
-	  if (result.paymentIntent.status === 'succeeded') {
-		  console.log(result);
-		cardResult.innerHTML = '<?php esc_html_e( 'Recording payment', 'rsvpmaker' ); ?> ...';
-		const form = new FormData(document.getElementById('payee-form'));
-		fetch(successurl, {
-  method: 'POST',
-  body: form,
-})
-
-		.then((response) => {
-
-			return response.json();
-
-		})
-
-		.then((myJson) => {
-
-			console.log('json returned:');
-			console.log(myJson);
-
-			if(!myJson.name)			
-
-				cardResult.innerHTML = '<?php esc_html_e( 'Payment processed, but may not have been recorded correctly', 'rsvpmaker' ); ?>';
-
-			else {
-				cardResult.innerHTML = '<p><?php esc_html_e( 'Payment processed for', 'rsvpmaker' ); ?> '+myJson.name+', '+myJson.description+'<br /><?php echo esc_attr($currency_symbol); ?>'+myJson.amount+' '+myJson.currency.toUpperCase()+'</p>';
-				if(myJson.gift_certificate)
-					cardResult.innerHTML += '<h1><?php esc_html_e( 'Gift Certificate', 'rsvpmaker' ); ?><br />'+myJson.gift_certificate+'</h1>';
-			}
-
-		});
-
-	  }
-
-	}
-
-  });
-
-});
-
-</script>
 
 	<?php
 
@@ -678,7 +563,7 @@ function rsvpmaker_stripe_notify( $vars ) {
 
 	foreach ( $vars as $index => $value ) {
 
-		$mail['html'] .= sprintf( '<div>%s: %s</div>', $index, esc_html( $value ) );
+		$mail['html'] .= sprintf( '<div>%s: %s</div>', $index,  esc_html( $value ) );
 
 	}
 
@@ -687,7 +572,7 @@ function rsvpmaker_stripe_notify( $vars ) {
 	rsvpmailer( $mail );
 	if ( $receipt ) {
 		$mail['to']      = $vars['email'];
-		$mail['subject'] = __( 'Confirming your payment', 'rsvpmaker' ) . ': ' . $vars['description'];
+		$mail['subject'] = esc_html__( 'Confirming your payment', 'rsvpmaker' ) . ': ' . $vars['description'];
 		rsvpmailer( $mail );
 	}
 
@@ -719,19 +604,21 @@ function rsvpmaker_stripe_report() {
 		Up to <input name="history" type="number" value="100" /> transactions<br />starting <input type="text" name="date" placeholder="YYYY-mm-dd"> (optional) <br /><input type="checkbox" name="payouts" value="1"> Show payouts to bank<br />
 		%s
 		<button>Get</button></form></div>',
-			admin_url( 'edit.php' ),
-			rsvpmaker_nonce('return')
+			esc_url( admin_url( 'edit.php' ) ),
+			wp_kses( wp_nonce_field( RSVPMAKER_NONCE_ACTION, RSVPMAKER_NONCE_FIELD, true, false ), dcarr_kses_form() )
 		);
 	}
 
 	$tx = rsvpmaker_stripe_transactions( );
-	echo wp_kses_post( $tx['content'] );
-	echo '<h3>Export Format</h3>
+	if ( ! empty( $tx ) && is_array( $tx ) ) {
+		echo wp_kses_post( $tx['content'] );
+		echo '<h3>Export Format</h3>
 	<p>Formatted for copy-paste into Excel or other spreadsheet program
 	<br />
-	<textarea rows="20" style="width: 100%">' . $tx['export'] . '</textarea></p>';
+	<textarea rows="20" style="width: 100%">' . esc_textarea( $tx['export'] ) . '</textarea></p>';
+	}
 	if(!empty($detail))
-		echo '<h2>Detailed Output from Stripe API</h2>'.$detail;	
+		echo '<h2>Detailed Output from Stripe API</h2>' . wp_kses_post( $detail );
 }
 
 
@@ -763,8 +650,6 @@ function rsvpmaker_stripe_balance_history( $limit = 20 ) {
 	$secret = $keys['sk'];
 
 	$stripetable = rsvpmaker_money_table();
-
-	//error_log( 'call to stripe_balance_history' );
 	if(!class_exists('\Stripe\StripeClient'))
 	require_once 'stripe-php/init.php';
 	\Stripe\Stripe::setApiKey( $secret );
@@ -778,10 +663,8 @@ function rsvpmaker_stripe_balance_history( $limit = 20 ) {
 	$stripe = new \Stripe\StripeClient( $secret );
 
 	$history = $stripe->balanceTransactions->all( array( 'limit' => $limit ) );
-	//error_log('balance transactions '.var_export($history,true));
 
 	$charges = $stripe->charges->all( array( 'limit' => $limit * 5 ) );
-	//error_log('charges '.var_export($charges,true));
 
 	foreach ( $charges->data as $charge ) {
 		$names[ $charge->balance_transaction ]        = $charge->billing_details->name;
@@ -847,7 +730,7 @@ function rsvpmaker_stripe_balance_history( $limit = 20 ) {
 				'date'   => $date,
 			);
 		}
-		printf( '<p>%s %s<br />%s<br />Fee: %s %s<br />%s</p>', esc_html( $name ), esc_html( $date ), number_format( ( $data->amount / 100 ), 2 ), number_format( ( $data->fee / 100 ), 2 ), esc_html( $data->reporting_category ), esc_html( $data->id ) );
+		printf( '<p>%s %s<br />%s<br />Fee: %s %s<br />%s</p>',  esc_html( $name ),  esc_html( $date ), number_format( ( $data->amount / 100 ), 2 ), number_format( ( $data->fee / 100 ), 2 ),  esc_html( $data->reporting_category ),  esc_html( $data->id ) );
 	}
 
 	if ( ! empty( $tablerow ) ) {
@@ -863,10 +746,10 @@ function rsvpmaker_stripe_balance_history( $limit = 20 ) {
 
 		foreach ( $fees as $index => $fee ) {
 			$feetotal += $fee;
-			printf( '<p>%s %s</p>', esc_html( $index ), esc_html( $fee ) );
+			printf( '<p>%s %s</p>',  esc_html( $index ),  esc_html( $fee ) );
 		}
 
-		printf( '<p>Total Fees: %s</p>', esc_html( $feetotal ) );
+		printf( '<p>Total Fees: %s</p>',  esc_html( $feetotal ) );
 	}
 
 	if ( ! empty( $refunds ) ) {
@@ -874,9 +757,9 @@ function rsvpmaker_stripe_balance_history( $limit = 20 ) {
 		$rtotal = 0;
 		foreach ( $refunds as $index => $refund ) {
 			$rtotal += $refund['amount'];
-			printf( '<p>%s %s %s</p>', esc_html( $index ), esc_html( $refund['amount'] ), esc_html( $refund['date'] ) );
+			printf( '<p>%s %s %s</p>',  esc_html( $index ),  esc_html( $refund['amount'] ),  esc_html( $refund['date'] ) );
 		}
-		printf( '<p>Total Refunds: %s</p>', esc_html( $rtotal ) );
+		printf( '<p>Total Refunds: %s</p>',  esc_html( $rtotal ) );
 	}
 	return ob_get_clean();
 }
@@ -919,7 +802,7 @@ function rsvpmaker_stripe_transactions() {
 			}
 			*/
 			foreach ( $transaction as $column => $value ) {
-				$td .= '<td>' . esc_html( $value ) . '</td>';
+				$td .= '<td>' .  esc_html( $value ) . '</td>';
 				if ( strpos( $value, '"' ) ) {
 					$value = str_replace( '"', '\"', $value );
 				}
@@ -938,6 +821,10 @@ function rsvpmaker_stripe_transactions() {
 			'export'  => $export,
 		);
 	}
+	return array(
+		'content' => '<p>' . esc_html__( 'No transactions found.', 'rsvpmaker' ) . '</p>',
+		'export'  => '',
+	);
 }
 
 
@@ -951,7 +838,12 @@ function rsvpmaker_stripe_latest_transaction_by_user( $user_id, $start_date = ''
 	
 	$stripetable  = rsvpmaker_money_table();
 	
-	return $wpdb->get_row( $wpdb->prepare("SELECT * FROM %i WHERE user_id=%d ".( $start_date ) ? " AND date > '$start_date' " : ''." ORDER BY date DESC",$stripetable,$user_id) );
+	$where_clauses = array( $wpdb->prepare('user_id=%d', $user_id) );
+	if ( $start_date ) {
+		$where_clauses[] = $wpdb->prepare('date > %s', $start_date);
+	}
+	$sql = "SELECT * FROM " . $stripetable . " WHERE " . implode(' AND ', $where_clauses) . " ORDER BY date DESC";
+	return $wpdb->get_row( $wpdb->prepare($sql) );
 }
 
 
@@ -959,5 +851,10 @@ function rsvpmaker_stripe_latest_transaction_by_user( $user_id, $start_date = ''
 function rsvpmaker_stripe_transactions_no_user( $limit = 50, $recent = true ) {
 	global $wpdb;
 	$stripetable = rsvpmaker_money_table();
-	return $wpdb->get_results( $wpdb->prepare("SELECT * FROM %i WHERE user_id=0 ".( $recent ) ? ' AND date > DATE_SUB(CURDATE(), INTERVAL 3 MONTH) ' : ''." ORDER BY date DESC",$stripetable) );
+	$where_clauses = array( $wpdb->prepare('user_id=%d', 0) );
+	if ( $recent ) {
+		$where_clauses[] = $wpdb->prepare('date > DATE_SUB(CURDATE(), INTERVAL %d MONTH)', 3);
+	}
+	$sql = "SELECT * FROM " . $stripetable . " WHERE " . implode(' AND ', $where_clauses) . " ORDER BY date DESC";
+	return $wpdb->get_results( $wpdb->prepare($sql) );
 }

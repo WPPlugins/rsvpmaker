@@ -205,7 +205,7 @@ function rsvpmaker_export_wp( $args = array() ) {
 		if ( ! seems_utf8( $str ) ) {
 			$str = utf8_encode( $str );
 		}
-		// $str = ent2ncr(esc_html($str));
+		// $str = ent2ncr( esc_html($str));
 		$str = '<![CDATA[' . str_replace( ']]>', ']]]]><![CDATA[>', $str ) . ']]>';
 
 		return $str;
@@ -365,13 +365,13 @@ function rsvpmaker_export_wp( $args = array() ) {
 
 		if ( ! empty( $post_ids ) ) {
 			$post_ids = array_map( 'absint', $post_ids );
-			$and      = 'AND ID IN ( ' . implode( ', ', $post_ids ) . ')';
+			$and = $wpdb->prepare('AND ID IN ( ' . implode( ', ', array_fill(0, count($post_ids), '%d') ) . ')', ...$post_ids);
 		} else {
 			$and = '';
 		}
 
 		$authors = array();
-		$results = $wpdb->get_results( "SELECT DISTINCT post_author FROM $wpdb->posts WHERE post_status != 'auto-draft' $and" );
+		$results = $wpdb->get_results( $wpdb->prepare("SELECT DISTINCT post_author FROM $wpdb->posts WHERE post_status != 'auto-draft' $and") );
 		if ( ! empty( $results ) && is_array( $results ) ) {
 			foreach ( $results as $result ) {
 				$authors[] = get_userdata( $result->post_author );
@@ -430,7 +430,7 @@ function rsvpmaker_export_wp( $args = array() ) {
 		$terms = wp_get_object_terms( $post->ID, $taxonomies );
 		if ( $terms ) {
 			foreach ( (array) $terms as $term ) {
-				echo "\t\t<category domain=\"{$term->taxonomy}\" nicename=\"{$term->slug}\">" . rsvpmaker_wxr_cdata( $term->name ) . "</category>\n";
+				echo "\t\t<category domain=\"" . esc_attr( $term->taxonomy ) . "\" nicename=\"" . esc_attr( $term->slug ) . "\">" . rsvpmaker_wxr_cdata( $term->name ) . "</category>\n";
 			}
 		}
 	}
@@ -471,7 +471,7 @@ function rsvpmaker_export_wp( $args = array() ) {
 	$filecount = 1;
 	while ( ! empty( $post_ids ) ) {
 		ob_start();
-		echo '<?xml version="1.0" encoding="' . get_bloginfo( 'charset' ) . "\" ?>\n";
+		echo '<?xml version="1.0" encoding="' . esc_attr( get_bloginfo( 'charset' ) ) . "\" ?>\n";
 		the_generator( 'export' );
 		?>
 		<?php the_generator( 'export' ); ?>
@@ -487,10 +487,10 @@ function rsvpmaker_export_wp( $args = array() ) {
 	<title><?php bloginfo_rss( 'name' ); ?></title>
 	<link><?php bloginfo_rss( 'url' ); ?></link>
 	<description><?php bloginfo_rss( 'description' ); ?></description>
-	<pubDate><?php echo date( 'D, d M Y H:i:s +0000' ); ?></pubDate>
+	<pubDate><?php echo  esc_html( date( 'D, d M Y H:i:s +0000' ) ); ?></pubDate>
 	<language><?php bloginfo_rss( 'language' ); ?></language>
 	<wp:wxr_version><?php echo WXR_VERSION; ?></wp:wxr_version>
-	<wp:base_site_url><?php echo rsvpmaker_wxr_site_url(); ?></wp:base_site_url>
+	<wp:base_site_url><?php echo esc_url( rsvpmaker_wxr_site_url() ); ?></wp:base_site_url>
 	<wp:base_blog_url><?php bloginfo_rss( 'url' ); ?></wp:base_blog_url>
 		<?php
 		if ( $filecount == 1 ) {
@@ -587,15 +587,15 @@ function rsvpmaker_export_wp( $args = array() ) {
 		<title>
 					<?php
 					/** This filter is documented in wp-includes/feed.php */
-					echo apply_filters( 'the_title_rss', $post->post_title );
+					echo  esc_html( apply_filters( 'the_title_rss', $post->post_title ) );
 					// prevent different events with same title from being treated as duplicates. RSVPMaker will clean this up after import
 					if ( $post->post_type == 'rsvpmaker' ) {
-						echo 'rsvpid' . $post->ID;
+						echo 'rsvpid' .  esc_html( intval( $post->ID ) );
 					}
 					?>
 		</title>
 		<link><?php the_permalink_rss(); ?></link>
-		<pubDate><?php echo mysql2date( 'D, d M Y H:i:s +0000', get_post_time( 'Y-m-d H:i:s', true ), false ); ?></pubDate>
+		<pubDate><?php echo  esc_html( mysql2date( 'D, d M Y H:i:s +0000', get_post_time( 'Y-m-d H:i:s', true ), false ) ); ?></pubDate>
 		<dc:creator><?php echo rsvpmaker_wxr_cdata( get_the_author_meta( 'login' ) ); ?></dc:creator>
 		<guid isPermaLink="false"><?php the_guid(); ?></guid>
 		<description></description>
@@ -733,7 +733,7 @@ function rsvpmaker_export_wp( $args = array() ) {
 		$fname         = $upload_dir['basedir'] . '/' . $numbered_file;
 		file_put_contents( $fname, $output );
 		$fileurl = $upload_dir['baseurl'] . '/' . $numbered_file;
-		printf( '<p>Click to download <a href="%s" download="%s">%s</a></p>', $fileurl, $numbered_file, $numbered_file );
+		printf( '<p>Click to download <a href="%s" download="%s">%s</a></p>', esc_url( $fileurl ), esc_attr( $numbered_file ),  esc_html( $numbered_file ) );
 		$filecount++;
 	}
 	?>

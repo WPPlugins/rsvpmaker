@@ -8,13 +8,29 @@ use Postmark\Models\Suppressions\SuppressionChangeRequest;
 
 function get_rsvpmaker_postmark_options() {
     global $postmark_settings;
-    $postmark_settings = get_option('rsvpmaker_postmark',array('postmark_mode' => '','root' => false));
-    if($postmark_settings['postmark_mode'] == '' && is_multisite()) {
-        $postmark_settings = get_blog_option(1,'rsvpmaker_postmark');
-        if(empty($postmark_settings))
-            $postmark_settings = array('postmark_mode' => '','root' => false);
-        else
-            $postmark_settings['root'] = true;
+    $postmark_settings = get_option('rsvpmaker_postmark',array('postmark_mode' => '','root' => false, 'postmark_override_local' => 0));
+    $postmark_settings['root'] = false;
+    $postmark_settings['network_shared'] = false;
+    $postmark_settings['central_share_enabled'] = false;
+
+    if(is_multisite() && is_main_site()) {
+        $postmark_settings['central_share_enabled'] = !empty($postmark_settings['postmark_network_share']);
+    }
+
+    if(is_multisite() && !is_main_site()) {
+        $root_postmark_settings = get_blog_option(1,'rsvpmaker_postmark',array());
+        $postmark_settings['central_share_enabled'] = !empty($root_postmark_settings['postmark_network_share']);
+        $postmark_settings['postmark_override_local'] = !empty($postmark_settings['postmark_override_local']) ? 1 : 0;
+
+        if($postmark_settings['central_share_enabled'] && empty($postmark_settings['postmark_override_local'])) {
+            if(!empty($root_postmark_settings)) {
+                $postmark_settings = array_merge($postmark_settings, $root_postmark_settings);
+                $postmark_settings['root'] = true;
+                $postmark_settings['network_shared'] = true;
+                $postmark_settings['central_share_enabled'] = true;
+                $postmark_settings['postmark_override_local'] = 0;
+            }
+        }
     }
     if((!empty($postmark_settings['restricted']) && !empty($postmark_settings['enabled'])) && !in_array(get_current_blog_id(),$postmark_settings['enabled']))
         $postmark_settings['postmark_mode'] = '';//disable
@@ -22,6 +38,12 @@ function get_rsvpmaker_postmark_options() {
         $postmark_settings['postmark_mode'] = 'sandbox';
     if(empty($postmark_settings['sender_domains']))
         $postmark_settings['sender_domains'] = array();
+    if((!empty($postmark_settings['postmark_production_key']) && 'production' == $postmark_settings['postmark_mode']) && (!is_multisite() || 1 == get_current_blog_id() )) {
+        if(!wp_get_schedule('rsvpmaker_postmark_suppressions')) {
+            //if we're sending bulk email, be sure to schedule a daily check for Postmark suppressions
+            wp_schedule_event( rsvpmaker_strtotime('23:00:00'), 'daily', 'rsvpmaker_postmark_suppressions' );
+        }
+    }
     return $postmark_settings;
 }
 
@@ -40,8 +62,9 @@ function rsvpmaker_postmark_is_active() {
 }
 
 function show_rsvpmaker_postmark_status() {
-    if(rsvpmaker_postmark_is_live())
+    if(rsvpmaker_postmark_is_live()) {
         echo '<p>RSVPMaker\'s integration with the Postmark service is live, ensuring reliable message delivery</p>';
+    }
     elseif(rsvpmaker_postmark_is_active())
         echo '<p>Postmark integration is in sandbox mode, meaning RSVPMaker messages will only be sent to a test instance of the Postmark cloud.</p>';
     else
@@ -50,10 +73,10 @@ function show_rsvpmaker_postmark_status() {
 }
 
 function rsvpmaker_postmark_options() {
-return printf('<p>Postmark Email Settings can now be found on a the <a href="%s">Postmark tab</a> of the main RSVPMaker settings page.</p>',admin_url('options-general.php?page=rsvpmaker_settings&tab=postmark'));    
+return printf('<p>Postmark Email Settings can now be found on a the <a href="%s">Postmark tab</a> of the main RSVPMaker settings page.</p>',esc_url(admin_url('options-general.php?page=rsvpmaker_settings&tab=postmark')));    
 //disabled
     global $postmark_settings, $wpdb;
-    if(isset($_POST['postmark_mode']) && rsvpmaker_verify_nonce()){
+    if(isset($_POST['postmark_mode']) && wp_verify_nonce( isset( $_REQUEST[ RSVPMAKER_NONCE_FIELD ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ RSVPMAKER_NONCE_FIELD ] ) ) : '', RSVPMAKER_NONCE_ACTION )){
         $postmark_settings['postmark_mode'] = sanitize_text_field($_POST['postmark_mode']);
         $postmark_settings['postmark_sandbox_key'] = sanitize_text_field($_POST['postmark_sandbox_key']);
         $postmark_settings['postmark_production_key'] = sanitize_text_field($_POST['postmark_production_key']);
@@ -115,39 +138,39 @@ return printf('<p>Postmark Email Settings can now be found on a the <a href="%s"
         if(empty($postmark_settings['postmark_load_alert_emails']))
             $postmark_settings['postmark_load_alert_emails'] = rsvpmaker_postmark_admin_email();
     echo '<p>To fill in these variables, first <a href="https://account.postmarkapp.com/sign_up" target="_blank">create a Postmark account</a>. Postmark provides reliable email deliver for both broadcast / mailing list messages and transactional messages such as RSVP confirmations. Premium add-ons and customization services for managing email forwarding and metered access for multisite site owners are available from <a href="mailto:david@rsvpmaker.com" target="_blank">david@rsvpmaker.com</a>.</p>';        
-    printf('<form method="post" action="%s">',admin_url('options-general.php?page=rsvpmaker-admin.php&tab=email'));
+    printf('<form method="post" action="%s">', esc_url(admin_url('options-general.php?page=rsvpmaker_settings&tab=email')));
     $checked = (empty($postmark_settings['postmark_mode'])) ? ' checked="checked" ' : '';
     printf('<p><input type="radio" name="postmark_mode" value="" %s> Off - Postmark not managing email</p>',$checked);
     $checked = ($postmark_settings['postmark_mode'] == 'sandbox') ? ' checked="checked" ' : '';
-    printf('<p><input type="radio" name="postmark_mode" value="sandbox" %s> Sandbox / Test, Key <input type="text" name="postmark_sandbox_key" value="%s"></p>',$checked, $postmark_settings['postmark_sandbox_key']);
+    printf('<p><input type="radio" name="postmark_mode" value="sandbox" %s> Sandbox / Test, Key <input type="text" name="postmark_sandbox_key" value="%s"></p>',$checked, esc_attr($postmark_settings['postmark_sandbox_key']));
     $checked = ($postmark_settings['postmark_mode'] == 'production') ? ' checked="checked" ' : '';
-    printf('<p><input type="radio" name="postmark_mode" value="production" %s> Production, Key <input type="text" name="postmark_production_key" value="%s"></p>',$checked, $postmark_settings['postmark_production_key']);
-    printf('<p>Transactional Messages From: <input type="text" name="postmark_tx_from" value="%s"> Stream ID <input type="text" name="postmark_tx_slug" value="%s"></p>',$postmark_settings['postmark_tx_from'],$postmark_settings['postmark_tx_slug']);
-    printf('<p>Broadcast Messages From: <input type="text" name="postmark_broadcast_from" value="%s"> Stream ID <input type="text" name="postmark_broadcast_slug" value="%s"></p>',$postmark_settings['postmark_broadcast_from'],$postmark_settings['postmark_broadcast_slug']);
-    printf('<p>Sender Domains: <input type="text" name="sender_domains" value="%s" size="100"> <br ?><em>Comma-separated list of domains for which sender signature has been configured to allow all sender addresses.</em></p>',implode(',',$postmark_settings['sender_domains']));
-    printf('<p>Heavy Load Alerts Email: <input type="text" name="postmark_load_alert_emails" value="%s"><br />Alert to a high volume of emails sent</p>',$postmark_settings['postmark_load_alert_emails']);
+    printf('<p><input type="radio" name="postmark_mode" value="production" %s> Production, Key <input type="text" name="postmark_production_key" value="%s"></p>',$checked, esc_attr($postmark_settings['postmark_production_key']));
+    printf('<p>Transactional Messages From: <input type="text" name="postmark_tx_from" value="%s"> Stream ID <input type="text" name="postmark_tx_slug" value="%s"></p>',esc_attr($postmark_settings['postmark_tx_from']),esc_attr($postmark_settings['postmark_tx_slug']));
+    printf('<p>Broadcast Messages From: <input type="text" name="postmark_broadcast_from" value="%s"> Stream ID <input type="text" name="postmark_broadcast_slug" value="%s"></p>',esc_attr($postmark_settings['postmark_broadcast_from']),esc_attr($postmark_settings['postmark_broadcast_slug']));
+    printf('<p>Sender Domains: <input type="text" name="sender_domains" value="%s" size="100"> <br ?><em>Comma-separated list of domains for which sender signature has been configured to allow all sender addresses.</em></p>',esc_attr(implode(',',$postmark_settings['sender_domains'])));
+    printf('<p>Heavy Load Alerts Email: <input type="text" name="postmark_load_alert_emails" value="%s"><br />Alert to a high volume of emails sent</p>',esc_attr($postmark_settings['postmark_load_alert_emails']));
     $code = (empty($postmark_settings['handle_incoming'])) ? wp_create_nonce('handle_incoming') : $postmark_settings['handle_incoming'];
     $url = rest_url('rsvpmaker/v1/postmark_incoming/'.$code);
     $ckyes = (!empty($postmark_settings['handle_incoming'])) ? ' checked="checked" ' : '';
     $ckno = (empty($postmark_settings['handle_incoming'])) ? ' checked="checked" ' : '';
-    printf('<p>Handle Incoming Webhook: <input type="radio" name="handle_incoming" value="%s" %s> Yes <input type="radio" name="handle_incoming" value="" %s> No<br>Webhook address to register in Postmark %s</p>',$code,$ckyes, $ckno,$url);
+    printf('<p>Handle Incoming Webhook: <input type="radio" name="handle_incoming" value="%s" %s> Yes <input type="radio" name="handle_incoming" value="" %s> No<br>Webhook address to register in Postmark %s</p>',esc_attr($code),wp_kses($ckyes, dcarr_kses_form()), wp_kses($ckno, dcarr_kses_form()),esc_url($url));
     if(is_multisite()) {
         $sites = get_sites(array('orderby' => 'domain'));
         $col1 = $col2 = '';
         $checkyes = ($postmark_settings['restricted']) ? 'checked="checked"' : '';
         $checkno = (!$postmark_settings['restricted']) ? 'checked="checked"' : '';
-        printf('<p><strong>Enable for</strong> <input type="radio" name="restricted" value="0" %s> All sites <input type="radio" name="restricted" value="1" %s> Just the sites checked below&nbsp;&nbsp;&nbsp;</p>',$checkno,$checkyes);
+        printf('<p><strong>Enable for</strong> <input type="radio" name="restricted" value="0" %s> All sites <input type="radio" name="restricted" value="1" %s> Just the sites checked below&nbsp;&nbsp;&nbsp;</p>',wp_kses($checkno, dcarr_kses_form()),wp_kses($checkyes, dcarr_kses_form()) );
         foreach($sites as $site) {
             $checked = (in_array($site->blog_id,$postmark_settings['enabled'])) ? 'checked="checked"' : '';
-            $col1 .= sprintf('<div class="enabled_sites"><input type="checkbox" name="enabled[]" value="%d" %s> %s</div>',$site->blog_id, $checked ,$site->domain);
+            $col1 .= sprintf('<div class="enabled_sites"><input type="checkbox" name="enabled[]" value="%d" %s> %s</div>',$site->blog_id, wp_kses($checked, dcarr_kses_form()) , esc_html($site->domain));
             $checked = (in_array($site->blog_id,$postmark_settings['sandbox_only'])) ? 'checked="checked"' : '';
-            $col2 .= sprintf('<div class="enabled_sites"><input type="checkbox" name="sandbox_only[]" value="%d" %s> %s</div>',$site->blog_id, $checked ,$site->domain);
+            $col2 .= sprintf('<div class="enabled_sites"><input type="checkbox" name="sandbox_only[]" value="%d" %s> %s</div>',$site->blog_id, wp_kses($checked, dcarr_kses_form()) , esc_html($site->domain));
         }
-        printf('<table><tr><th>Enabled</th><th>Sandbox Only</th></tr><tr><td>%s</td><td>%s</td></tr></table>',$col1,$col2);
+        printf('<table><tr><th>Enabled</th><th>Sandbox Only</th></tr><tr><td>%s</td><td>%s</td></tr></table>',wp_kses($col1, dcarr_kses_form()),wp_kses($col2, dcarr_kses_form()));
         $message = isset($postmark_settings['site_admin_message']) ? $postmark_settings['site_admin_message'] : 'Your site is not currently allowed to send to more than 100 recipients. Contact the network administrator.';
-        echo '<p>Message to administrators of sites not authorized to send to > 100 recipients.<br><textarea name="site_admin_message" cols="100" rows="5">'.$message.'</textarea></p>';
+        echo '<p>Message to administrators of sites not authorized to send to > 100 recipients.<br><textarea name="site_admin_message" cols="100" rows="5">'.esc_textarea($message).'</textarea></p>';
     }
-    rsvpmaker_nonce();
+    wp_nonce_field( RSVPMAKER_NONCE_ACTION, RSVPMAKER_NONCE_FIELD );
     echo '<input type="hidden" name="tab" value="email">';
     submit_button();
     echo '</form>';
@@ -180,24 +203,32 @@ if(!empty($postmark_settings['postmark_production_key']))
 
 function rsvpmaker_postmark_broadcast($recipients,$post_id,$message_stream='',$recipient_names=array()) {
     global $wpdb;
-    error_log('rsvpmaker_postmark_broadcast start '.var_export($recipients,true));
+    // error_log('rsvpmaker_postmark_broadcast($recipients'.var_export($recipients,true));
+    $bypass = rsvpmail_bypass();
+    $bypass_recipients = (is_array($recipients)) ? array_intersect($recipients, $bypass) : [];
+    // Extract addresses from $recipients that are NOT in $bypass
+    $recipients = array_diff($recipients, $bypass);
+
+    // error_log('rsvpmaker_postmark_broadcast start '.var_export($recipients,true));
     $recipients = rsvpmaker_recipients_no_problems($recipients);
-    error_log('rsvpmaker_postmark_broadcast filtered '.var_export($recipients,true));
+    // error_log('rsvpmaker_postmark_broadcast filtered '.var_export($recipients,true));
     if(empty($recipients))
         return;
     if(sizeof($recipients) > 200) {
         $chunks = array_chunk($recipients,200);
-        echo $log = sprintf('message split into %s chunks for '.$post_id,sizeof($chunks));
-        error_log($log);
+        echo $log =  esc_html(sprintf('message split into %s chunks for '.intval($post_id),sizeof($chunks)));
         $recipients = array_shift($chunks);
         foreach($chunks as $chunk) {
             $size = sizeof($chunk);
             $meta_id = add_post_meta($post_id,'rsvprelay_to_batch',$chunk);
             $check = $wpdb->get_row($wpdb->prepare("select * from %i where meta_id=%d",$wpdb->postmeta,$meta_id));
-            error_log('saving emails from '.$chunk[0].' to '.$chunk[$size-1]. 'for post '.$post_id.' rsvprelay_to_batch result '.var_export($meta_id,true).' check '.var_export($check,true));
+            // error_log('saving emails from '.$chunk[0].' to '.$chunk[$size-1]. 'for post '.$post_id.' rsvprelay_to_batch result '.var_export($meta_id,true).' check '.var_export($check,true));
         }
-        error_log('scheduling rsvpmaker_postmark_chunked_batches');
+        // error_log('scheduling rsvpmaker_postmark_chunked_batches');
         wp_schedule_event( strtotime('+95 seconds'), 'minute', 'rsvpmaker_postmark_chunked_batches' );
+        if(defined('RSVPMAKER_DEBUG') && RSVPMAKER_DEBUG) {
+		error_log('rsvpmaker_postmark_broadcast scheduled chunked batches for post '.$post_id.' chunks:'.sizeof($chunks));
+	    }
     }
 
     $postmark_settings = get_rsvpmaker_postmark_options();
@@ -211,17 +242,21 @@ function rsvpmaker_postmark_broadcast($recipients,$post_id,$message_stream='',$r
     $mail['Subject'] = do_shortcode($mpost->post_title);
     $mail['MessageStream'] = $message_stream;
     $mail['Tag'] = rsvpemail_tag($post_id);
-    if(isset($meta['rsvprelay_from'][0]))
-        $mail['ReplyTo'] = $meta['rsvprelay_from'][0];
+    $reply_to = get_post_meta($post_id,'rsvprelay_from',true);
+    if(!empty($reply_to))
+        $mail['ReplyTo'] = $reply_to;
     else
         $mail['ReplyTo'] = get_option('admin_email');
     $mail['From'] = ($message_stream == $postmark_settings['postmark_tx_slug']) ? $postmark_settings['postmark_tx_from'] : $postmark_settings['postmark_broadcast_from'];
+    $forwardto_from = rsvpmaker_postmark_forwardto_from_replyto($mail['ReplyTo']);
+    if($forwardto_from)
+        $mail['From'] = $forwardto_from;
     $fromname = get_post_meta($post_id,'rsvprelay_fromname',true);
     if(empty($fromname))
         $fromname = get_bloginfo('name');
     $mail['From'] = rsvpmaker_email_add_name($mail['From'],$fromname);
 
-    error_log('postmark broadcast array'.var_export($mail,true));
+    // error_log('postmark broadcast array'.var_export($mail,true));
 
     $client = new PostmarkClient($postmark_settings_key);
 
@@ -238,15 +273,27 @@ function rsvpmaker_postmark_broadcast($recipients,$post_id,$message_stream='',$r
     ,$wpdb->postmeta,$to,$post_id));
     }
 
+    // error_log('rsvpmaker_bypass_recipients '.var_export($bypass_recipients,true));
+    if(!empty($bypass_recipients)) {
+    $mail['subject'] = $mail['Subject'];
+    $mail['from'] = $mail['From'];
+    foreach($bypass_recipients as $to) {
+            $mail['to'] = $to;
+            $mail['html'] = rsvpmaker_personalize_email($html,$to);
+            // error_log('broadcas bypass email '.var_export($mail,true));
+            rsvpmailer($mail,$bypass);
+        }
+    }
+    
     $hash = rsvpmaker_postmark_batch_hash($batch,$recipients);
-    error_log('postmark broadcast hash '.$hash);
+    // error_log('postmark broadcast hash '.$hash);
     if(rsvpmaker_postmark_duplicate($hash)) {
-        error_log('rsvpmaker postmark broadcast duplicate message ');
+        // error_log('rsvpmaker postmark broadcast duplicate message ');
         return 'Duplicate message';
     }
 
     $responses = $client->sendEmailBatch($batch);
-    error_log('postmark broadcast responses '.var_export($responses,true));
+    // error_log('postmark broadcast responses '.var_export($responses,true));
 
     // The response from the batch API returns an array of responses for each
     // message sent. You can iterate over it to get the individual results of sending.
@@ -258,15 +305,14 @@ function rsvpmaker_postmark_broadcast($recipients,$post_id,$message_stream='',$r
             $sent[] = $response->to;
     }
     if(count($sent)) {
-        rsvpmaker_postmark_sent_log($sent,$mail['Subject'],$hash,$mail['Tag']);
-        printf('Successful sends %d ending with %s',count($sent),$sent[sizeof($sent)-1]);
-        foreach($sent as $e) {
-            add_post_meta($post_id,'rsvpmail_sent_postmark',$e);
-        }
+        rsvpmaker_postmark_sent_log($sent,$mail['Subject'],$hash,$mail['Tag'],get_current_blog_id());
+        printf('Successful sends %d ending with %s',count($sent), esc_html($sent[sizeof($sent)-1]));
+        update_post_meta($post_id,'rsvpmail_sent_postmark',count($sent).' ending with '.array_pop($sent));
     }
     if(count($send_error)) {
         printf('Errors %d (see log)',count($send_error));
         foreach($send_error as $error) {
+            // error_log('postmark send error '.var_export($error,true).' '.var_export($recipients,true).' '.var_export($mail,true));
             add_post_meta($post_id,'rsvpmail_postmark_error',$error);
         }
     }
@@ -275,147 +321,58 @@ function rsvpmaker_postmark_broadcast($recipients,$post_id,$message_stream='',$r
 
 add_action('rsvpmaker_postmark_chunked_batches','rsvpmaker_postmark_chunked_batches');
 function rsvpmaker_postmark_chunked_batches() {
-    //wp_suspend_cache_addition(true);
     global $wpdb;
-    $log = '';
-	$sql = $wpdb->prepare("SELECT * FROM %i WHERE meta_key='rsvprelay_to_batch'",$wpdb->postmeta);
-    error_log($sql);
-	$results = $wpdb->get_results($sql);
-    error_log('rsvpmaker_postmark_chunked_batches '.sizeof($results));
-	if($results) {
-	foreach($results as $index => $batchrow) {
-	if(10 == $index)
-		continue;
-    $doneafterthis = sizeof($results) - $index == 1;
-	$recipients = unserialize($batchrow->meta_value);
-        //returns number sent, 'duplicate message' or null
-	$batch_result = rsvpmaker_postmark_broadcast($recipients,$batchrow->post_id);
-	if($batch_result)
-	{
-        $sql = $wpdb->prepare("update %i set meta_key='rsvprelay_to_batch_done' where meta_id=%d",$wpdb->postmeta,$batchrow->meta_id);
-        error_log($sql);
-	$wpdb->query($sql);
-	}
-        $postmark_options = get_rsvpmaker_postmark_options();
-        if(!empty($postmark_options['notify_batch_send']))
-            wp_mail(rsvpmaker_postmark_admin_email(),'Batched sending of email in progress',sizeof($recipients).' recipients ending with '.array_pop($recipients));
-        if($doneafterthis) {
-            $title = get_the_title($batchrow->post_id);
-            $mail['subject'] = 'Sent: '.$title;
-            $mail['html'] = sprintf('<p>The RSVPMaker Mailer for Postmark email broadcast is complete.</p> </p>See the results on the <a href="%s">Postmark Email Log</a> page. </p>',admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&details=1&tag=rsvpemail-'.get_current_blog_id().'-'.$batchrow->post_id));
-            $mail['from'] = $mail['to'] = get_option('admin_email');
-            $mail['fromname'] = get_option('blogname');
-            rsvpmailer($mail);
-            $postmark_admin = rsvpmaker_postmark_admin_email();
-            if($postmark_admin != $mail['to']) {
-                $mail['to'] = $postmark_admin;
-                rsvpmailer($mail);
-            }
-            wp_clear_scheduled_hook('rsvpmaker_postmark_chunked_batches');
+    
+    // Fetch only the IDs of batches to process
+    $batch_ids = $wpdb->get_col( $wpdb->prepare(
+        "SELECT meta_id FROM %i WHERE meta_key = 'rsvprelay_to_batch' LIMIT 5",
+        $wpdb->postmeta
+    ) );
+
+    if ( empty( $batch_ids ) ) {
+        wp_clear_scheduled_hook( 'rsvpmaker_postmark_chunked_batches' );
+        return;
+    }
+
+    foreach ( $batch_ids as $meta_id ) {
+        $batchrow = $wpdb->get_row( $wpdb->prepare(
+            "SELECT * FROM %i WHERE meta_id = %d",
+            $wpdb->postmeta,
+            $meta_id
+        ) );
+
+        if ( ! $batchrow ) continue;
+
+        $recipients = maybe_unserialize( $batchrow->meta_value );
+        $batch_result = rsvpmaker_postmark_broadcast( $recipients, $batchrow->post_id );
+
+        if ( $batch_result ) {
+            delete_metadata_by_mid( 'post', $meta_id );
         }
-	
+        
+        // Clean up variables to free memory on large lists
+        unset( $recipients, $batchrow );
     }
-	}
-    else {
-        error_log('ending postmark chunked batches');
-        wp_clear_scheduled_hook('rsvpmaker_postmark_chunked_batches');
-    }
-    //wp_suspend_cache_addition(false);
+}
+
+function rsvpmaker_postmark_pending_batch_count() {
+	global $wpdb;
+	$sql = $wpdb->prepare("SELECT count(*) FROM %i WHERE meta_key='rsvprelay_to_batch'",$wpdb->postmeta);
+	return (int) $wpdb->get_var($sql);
 }
 
 function rsvpmaker_postmark_send($mail) {
+    $bypass = rsvpmail_bypass();
+    if(!empty($mail['bypass']) || (in_array($mail['to'],$bypass))) {
+        rsvpmailer($mail,$bypass);
+        return;
+    }
     $postmark_settings = get_rsvpmaker_postmark_options();
     $mail['MessageStream'] = $postmark_settings['postmark_tx_slug'];
     $batch = rsvpmaker_postmark_batch($mail, $mail['to']);
-    $result = rsvpmaker_postmark_batch_send($batch);
+    $result = rsvpmaker_postmark_batch_send($batch, get_current_blog_id());
+    // error_log('rsvpmaker_postmark_send result '.var_export($result,true));
     return $result;
-}
-
-
-
-add_action('init','rsvpmail_local_address_check');
-function rsvpmail_local_address_check() {
-    if(!isset($_GET['rsvpmail_local_address_check']))
-        return;
-    $output = '';
-    $test = ['david@gmail.com','op@toastmost.org','dd@62toast.com','op-vpe@toastmost.org','president@madeup.com','president@superiorspeakers.org','president@clubawesome.org','nonsense-walker@clubawesome.org'];
-    foreach($test as $email) {
-        $output .= sprintf('<p>%s = %s</p>',$email,var_export(rsvpmail_is_local_address($email),true));
-    }
-    wp_die($output);
-}
-
-function rsvpmail_is_local_address($email) {
-    $local_domains = rsvpmail_local_domains_and_prefixes();
-    $email = strtolower($email);
-    $parts = explode('@',$email);
-    if(sizeof($parts) > 1) {
-        $domain = array_pop($parts);
-        $prefix = array_shift($parts);
-        if(strpos($prefix,'-') !== false) {
-            $prefix = explode('-',$prefix);
-            $prefix = array_shift($prefix);
-        }
-    if(isset($local_domains[$prefix]))
-            return $local_domains[$prefix];
-        elseif (isset($local_domains[$domain]))
-            return $local_domains[$domain];
-    }
-    return false;
-}
-
-function rsvpmail_local_domains_and_prefixes() {
-    $domainkeys = (is_multisite()) ?  get_blog_option(1,'rsvpmail_local_domains') : get_option('rsvpmail_local_domains');
-    if(!empty($domainkeys))
-        return $domainkeys;
-    $domainkeys = array();
-    $url = (is_multisite()) ? get_blog_option( 1,'siteurl' ) : get_option( 'siteurl' );
-	$domain = parse_url(strtolower($url), PHP_URL_HOST);
-	$dp = explode('.',$domain);
-	$prefix = '';
-	if(sizeof($dp) > 2)
-		$prefix = array_shift($dp);
-    if('www' == $prefix)
-        $prefix = '';
-	$base_domain = implode('.',$dp);
-    $domainkeys[$base_domain] = 1;
-    if(is_multisite()) {
-        $sites = get_sites(array('number'=>1000));
-        foreach($sites as $site) {
-            if($site->blog_id != 1) {
-                $dp = explode('.',$site->domain);
-                if(sizeof($dp) > 2)
-                    $prefix = array_shift($dp);
-                $domain = implode('.',$dp);
-                if($domain != $base_domain) {
-                    $domainkeys[$domain] = $site->blog_id;
-                }
-                else {
-                    $domainkeys[$prefix] = $site->blog_id;
-                }
-            }
-        }    
-    }
-    if(is_multisite()) {
-        update_blog_option(1,'rsvpmail_local_domains',$domainkeys);
-    }
-    else
-        update_option('rsvpmail_local_domains',$domainkeys);
-	return $domainkeys; 
-}
-
-function rsvpmail_recipients_by_email_parts($breakdown, $email = null) {
-    $allforwarders = get_transient('allforwarders_'.$breakdown['blog_id']);
-    //error_log('breakdown/allforwarders postmark line 299');
-    //error_log(var_export($breakdown,true));
-    //error_log(var_export($allforwarders,true));
-    if(empty($email) || empty($allforwarders) || empty($allforwarders[$email])) {
-        //not cached 
-        $allforwarders = rsvpmail_get_consolidated_forwarders($breakdown['blog_id'],$breakdown['subdomain'],$breakdown['domain']);
-        //error_log('allforwarders '.var_export($allforwarders,true));
-        set_transient('allforwarders_'.$breakdown['blog_id'],$allforwarders,DAY_IN_SECONDS);
-    }
-    return $allforwarders;
 }
 
 function rsvpmaker_postmark_incoming_list_signup($emailobj, $forwarders) {
@@ -432,6 +389,178 @@ function rsvpmaker_postmark_incoming_list_signup($emailobj, $forwarders) {
             $first = implode(' ',$parts);
         }
     $result = rsvpmaker_guest_list_add($email, $first, $last, 'incoming_email_signup', false);
+}
+
+
+function rsvpmaker_parse_domain($full_domain) {
+    $parts = explode('.', $full_domain);
+    $count = count($parts);
+    
+    // List of common two-part TLDs (add more as needed for your target audience)
+    $multi_part_tlds = ['co.uk', 'me.uk', 'org.uk', 'ltd.uk', 'com.au', 'net.au', 'co.nz', 'co.za'];
+    
+    // If we have at least 3 parts, check if the last two match a known multi-part TLD
+    if ($count >= 3) {
+        $possible_tld = $parts[$count - 2] . '.' . $parts[$count - 1];
+        
+        if (in_array($possible_tld, $multi_part_tlds)) {
+            // It's a multi-part TLD like example.co.uk
+            if ($count > 3) {
+                // We have a subdomain! (e.g., sub.example.co.uk)
+                $prefix = array_shift($parts); // Extract 'sub'
+                $domain = implode('.', $parts); // Leaves 'example.co.uk'
+                return ['prefix' => $prefix, 'domain' => $domain];
+            } else {
+                // No subdomain (e.g., example.co.uk)
+                return ['prefix' => '', 'domain' => $full_domain];
+            }
+        }
+    }
+    
+    // Fallback standard behavior for 2-part TLDs (like .com, .org)
+    if ($count > 2) {
+        $prefix = array_shift($parts); // Extract 'sub'
+        $domain = implode('.', $parts); // Leaves 'example.com'
+        return ['prefix' => $prefix, 'domain' => $domain];
+    }
+    
+    // Naked domain with standard TLD (e.g., example.com)
+    return ['prefix' => '', 'domain' => $full_domain];
+}
+
+function rsvpmaker_valid_mailing_lists($cache_ok = true) {
+    if(is_multisite() && !is_main_site())
+        switch_to_blog(1);
+    if($cache_ok)
+        $lists = get_transient('rsvpmaker_valid_mailing_lists');
+    if(!empty($lists))
+        return $lists;
+    $members = array();
+    $officers = array();
+    $subdomains = array();
+    $subdomain_id = array();
+    $domain_id = array();
+    $domains = array();
+    $info = array();
+    $id_by = array();
+    if(is_multisite()) {
+        $sites = get_sites(array('number'=>1000));
+        foreach($sites as $site) {
+            $parsed = rsvpmaker_parse_domain($site->domain);
+            $prefix = $parsed['prefix'];
+            $domain = $parsed['domain'];
+            $parts = explode('.',$site->domain);
+            if(!empty($prefix)) {
+                $subdomains[] = $prefix;
+                $id_by[$prefix] = $site->blog_id;
+                $domains[] = $domain;
+                $members[] = $prefix.'@'.$domain;
+                $members[] = $prefix.'-members@'.$domain;
+                $officers[] = $prefix.'-officers@'.$domain;
+                $info[] = $prefix.'-info@'.$domain;
+            }
+            else {
+                $domain = $site->domain;
+                $id_by[$domain] = $site->blog_id;
+                $domains[] = $domain;
+                $subdomains[] = '';
+                $members[] = 'members@'.$domain;
+                $officers[] = 'officers@'.$domain;
+                $info[] = 'info@'.$domain;
+            }
+        }
+    }
+    else {
+        $url = get_option('siteurl');
+        $domain = str_replace('www.','',parse_url(strtolower($url), PHP_URL_HOST));
+        $domains[] = $domain;
+        $id_by[$domain] = 1;
+        $subdomains[] = '';
+        $members[] = 'members@'.$domain;
+        $officers[] = 'officers@'.$domain;
+        $info[] = 'info@'.$domain;
+    }
+    $lists = array('members' => $members, 'officers' => $officers, 'info' => $info, 'subdomains' => $subdomains, 'id_by' => $id_by, 'domains' => $domains);
+    set_transient('rsvpmaker_valid_mailing_lists',$lists,HOUR_IN_SECONDS);
+    if(is_multisite())
+        restore_current_blog();
+    return $lists;
+}
+
+function rsvpmaker_postmark_incoming_forwarder_parse($email, $list_targets) {
+    if(!is_email($email))
+        return false;
+    $parts = explode('@',$email);
+    $prefix_parts = explode('-',$parts[0]);
+    $prefix_parts_size = sizeof($prefix_parts);
+    $forwarder_slug = '';
+    $prefix = '';
+    if('forwardto' == $prefix_parts[0] && 2 == $prefix_parts_size) {
+        $type = 'forwardto';
+        $blog_id = 0;
+        $prefix = '';
+        $forwarder_slug = $prefix_parts[1];
+    }
+    elseif(in_array($email,$list_targets['members'])) {
+        $type = 'members';
+        if($prefix_parts_size > 1 && !empty($list_targets['id_by'][$prefix_parts[0]])) {
+            $blog_id = isset($list_targets['id_by'][$prefix_parts[0]]) ? $list_targets['id_by'][$prefix_parts[0]] : 0;
+        }
+        elseif($prefix_parts_size == 1 && in_array($prefix_parts[0], $list_targets['subdomains']) && !empty($list_targets['id_by'][$prefix_parts[0]])) {
+            $blog_id = $list_targets['id_by'][$prefix_parts[0]];
+        }
+        elseif($prefix_parts_size == 1 && !empty($list_targets['id_by'][$parts[1]])) {
+            $blog_id = $list_targets['id_by'][$parts[1]];
+        }
+        else {
+            return false;
+        }
+    }
+    elseif(in_array($email,$list_targets['officers'])) {
+        $type = 'officers';
+        if($prefix_parts_size > 1 && !empty($list_targets['id_by'][$prefix_parts[0]])) {
+            $blog_id = $list_targets['id_by'][$prefix_parts[0]];
+            $prefix = $prefix_parts[0];
+        }
+        elseif($prefix_parts_size == 1 && !empty($list_targets['id_by'][$parts[1]])) {
+            $blog_id = $list_targets['id_by'][$parts[1]];
+            $prefix = '';
+        }
+        else {
+            return false;
+        }
+    }
+    elseif(in_array($email,$list_targets['info'])) {
+        $type = 'info';
+        $forwarder_slug = 'info';
+        if($prefix_parts_size > 1 && !empty($list_targets['id_by'][$prefix_parts[0]])) {
+            $blog_id = $list_targets['id_by'][$prefix_parts[0]];
+            $prefix = $prefix_parts[0];
+        }
+        elseif($prefix_parts_size == 1 && !empty($list_targets['id_by'][$parts[1]])) {
+            $blog_id = $list_targets['id_by'][$parts[1]];
+            $prefix = '';
+        }
+        else {
+            return false;
+        }
+    }
+    elseif ($prefix_parts_size > 1 && !empty($list_targets['id_by'][$prefix_parts[0]])) {
+        $type = 'forwarder';
+        $blog_id = is_numeric($prefix_parts[0]) ? intval($prefix_parts[0]) : (isset($list_targets['id_by'][$prefix_parts[0]]) ? $list_targets['id_by'][$prefix_parts[0]] : 0);
+        $prefix = $prefix_parts[0];
+        $forwarder_slug = $prefix_parts[1];
+    }
+    elseif(!empty($list_targets['id_by'][$parts[1]])) {
+        $type = 'forwarder';
+        $blog_id = is_numeric($prefix_parts[0]) ? intval($prefix_parts[0]) : (isset($list_targets['id_by'][$prefix_parts[0]]) ? $list_targets['id_by'][$prefix_parts[0]] : 0);
+        $prefix = '';
+        $forwarder_slug = $prefix_parts[0];
+    }
+    else {
+        return false;
+    }
+    return array('type' => $type, 'blog_id' => $blog_id, 'subdomain' => $prefix, 'forwarder_slug' => $forwarder_slug,'domain' => $parts[1]);
 }
 
 function rsvpmaker_postmark_incoming($forwarders,$emailobj,$post_id) {
@@ -458,112 +587,95 @@ function rsvpmaker_postmark_incoming($forwarders,$emailobj,$post_id) {
     $postmark_settings = get_rsvpmaker_postmark_options();
     $tx_from = trim(strtolower($postmark_settings['postmark_tx_from']));
     $broadcast_from = trim(strtolower($postmark_settings['postmark_broadcast_from']));
-    $flattened = (function_exists('wpt_all_flattened_forwarders')) ? wpt_all_flattened_forwarders() : array();
+    $list_targets = rsvpmaker_valid_mailing_lists();
+    $flattened = rsvpmaker_all_flattened_forwarders();
 
     //test new approach
     $from = strtolower($emailobj->From);
     $testoutput = '';
     $testrecipients = [];
     $recipients = array();
+    $forward_blog_ids = array();
     $sent = [];
     foreach($forwarders as $email) {
         $email = trim(strtolower($email));
-        $blog_id = rsvpmail_is_local_address($email);
-        if(!$blog_id) {
-            error_log('postmark incoming ignore non-local address '.$email);
+        if(!is_email($email)) {
+            // error_log('postmark incoming skipping invalid recipient '.var_export($email,true));
             continue;
         }
-        if($email == $tx_from || $email == $broadcast_from) {
-            error_log('postmark incoming ignore tx or broadcast address '.$email);
-            error_log('postmark forwarder '.var_export($forwarders,true));
-            if(sizeof($forwarders) == 1)
-            {
-                error_log('postmark incoming single forwarder '.var_export($emailobj,true));
-                do_action('rsvpmaker_incoming_to_tx_or_broadcast',$emailobj,$post_id);
-            }
+        $result = rsvpmaker_postmark_incoming_forwarder_parse($email, $list_targets);
+        if(empty($result) || !is_array($result) || empty($result['type']) || !isset($result['blog_id'])) {
+            // error_log('postmark incoming parse miss for '.$email.' with '.var_export($result,true));
             continue;
         }
-        $testoutput .= "\n $email after filter\n";
-        $blacklist = (1 == $blog_id) ? get_option('rsvpmail_blacklist') : get_blog_option($blog_id, 'rsvpmail_blacklist');
+        $blog_id = $result['blog_id'];
+        if(!empty($blog_id))
+            $forward_blog_ids[] = intval($blog_id);
+        $blacklist = (!is_multisite() || 1 == $blog_id) ? get_option('rsvpmail_blacklist') : get_blog_option($blog_id, 'rsvpmail_blacklist');
         if(is_array($blacklist) && in_array($from,$blacklist))
             {   
-                $testoutput .= "$from on rvspmail_blacklist\n";
+                // error_log("$from on rvspmail_blacklist for $blog_id");
                 rsvpmaker_testlog('postmark_incoming_output',$testoutput);
-                return;
+                continue;
             }
-        if(!empty($flattened[$email])) {
-            foreach($flattened[$email] as $to) {
-                if(!in_array($to,$recipients))
-                    $recipients[] = $to;
-            }
-            continue;
+        $output .= sprintf('<p>%s = %s</p>', esc_html($email), esc_html(var_export($result,true)));
+        if('info' == $result['type']) {
+            $from = is_multisite() ? get_blog_option($result['blog_id'],'admin_email') : get_option('admin_email');
+            do_action('rsvpmaker_postmark_autoreply',$emailobj,$result['blog_id'],$from);
+            // error_log(sprintf('Autoreply action called for %s from %s %s',$email,$from,htmlentities(var_export($emailobj,true))));
+            $result['type'] = 'forwarder'; //continue processing as forwarder
         }
-        add_post_meta(1,'forwarder_to_check',$email);
-        $breakdown = rsvpmail_email_to_parts($email,$blog_id);
-        $breakdown['slug'] = $breakdown['fwdkey'];
-        $home = is_multisite() ? get_blog_option($breakdown['blog_id'],'home') : get_option('home');
-        $parts = explode('//',$home);
-        $parts = explode('.',$parts[1]);
-        $testoutput .= date('r')."\n $email before filter\n";
-        $email = apply_filters('rsvpmail_email_match',$email,$from,$breakdown,$emailobj);
-
-        if('forwardto' == $breakdown['subdomain']) {
-            $user = get_user_by('login',$breakdown['slug']);
-            if(!empty($user->user_email))
-                $testrecipients[$breakdown['blog_id']][$email] = array($user->user_email);
-        }
-        elseif($breakdown && empty($testrecipients[$breakdown['blog_id']]))
-            $x = $testrecipients[$breakdown['blog_id']] = rsvpmail_recipients_by_email_parts($breakdown, $email);
-
-        $testoutput .= "\n returned from rsvpmail_recipients_by_email_parts ".var_export($x,true);
-        if(!empty($testrecipients[$breakdown['blog_id']][$email]) && is_array($testrecipients[$breakdown['blog_id']][$email])) {
-            $testoutput .= "\n\nSelected list: ";
-            $testoutput .= var_export($testrecipients[$breakdown['blog_id']][$email],true)."\n\n";
-            if(($breakdown['fwdkey'] == 'members') || ($breakdown['fwdkey'] == 'officers'))
-            {
-                $list_recipients = [];
-                foreach($testrecipients[$breakdown['blog_id']][$email] as $to)
-                    if(!in_array($to,$list_recipients))
-                        $list_recipients[] = $to;
-                $testoutput .= "\ntest from address\n".$from."\n";
-                if((in_array($from,$testrecipients[$breakdown['blog_id']][$email])) || (!empty($testrecipients[$breakdown['blog_id']][$email.'_whitelist']) && is_array($testrecipients[$breakdown['blog_id']][$email.'_whitelist']) && in_array($from,$testrecipients[$breakdown['blog_id']][$email.'_whitelist']))) {
-                    $batch = rsvpmaker_postmark_batch($emailobj, $list_recipients, $breakdown);
-                    $result = rsvpmaker_postmark_batch_send($batch);
-                    error_log('postmark mailing list forwarding for '.$email.' '.$emailobj->Subject);
-                    $testoutput .= "\nSEND\n".$result;    
-                }
-                else {
-                    $testoutput .= "\nBLOCK\n";            
-                    $rmail['subject'] = 'BLOCKED '.$emailobj->Subject;
-                    $rmail['to'] = $from;
-                    $rmail['html'] = '<p>'.$from .' is not authorized to send to the '.$email." email list.</p>\n<p>Authorized senders include email addresses associated with member accounts, as well as addresses whitelisted by a website administrator.</p>";
-                    //$rmail['html'] .= '<pre>'.var_export($testrecipients[$breakdown['blog_id']],true).'</pre>';
-                    $rmail['from'] = get_option('admin_email');                
-                    $rmail['fromname'] = get_option('blogname');
-                    rsvpmailer($rmail);
-                }
-                $testoutput .= '<pre>'.var_export($breakdown,true).'</pre>';
+        if('forwarder' == $result['type']) {
+            if(!empty($flattened[$email])) {
+                $recipients = array_merge($recipients,$flattened[$email]);
             }
             else {
-                foreach($testrecipients[$breakdown['blog_id']][$email] as $to)
-                    if(!in_array($to,$recipients))
-                        $recipients[] = $to;
+                // error_log('No flattened forwarder for '.$email);
             }
         }
-        else {
-            $testoutput .= "\n no match for testrecipients[".$breakdown['blog_id']."][".$email."] \n";
-            $testoutput .= "\n test recipients".var_export($testrecipients,true);
-            error_log('postmark no match for '.$email .' '.$testoutput);
+        elseif('forwardto' == $result['type']) {
+            $list = rsvpmaker_forward_to_user($result['forwarder_slug']);
+            $recipients = array_merge($recipients,$list);
+        }
+        elseif('members' == $result['type']) {
+            $list = rsvpmaker_get_mailing_list_forwarders($result['blog_id'],$result['type'],$from);
+            if(is_array($list))
+                $recipients = array_merge($recipients,$list);
+            else {
+                if('BLOCKED' == $list) {
+                    // error_log('postmark incoming BLOCKED '.$email.' '.$from);
+                }
+                else {
+                    // error_log('postmark incoming no members list for '.$email.' '.$from);
+                }
+            }
+            $emailobj->Subject = '[members] '.$emailobj->Subject;
+        }
+        elseif('officers' == $result['type']) {
+            $list = rsvpmaker_get_mailing_list_forwarders($result['blog_id'],$result['type'],$from);
+            if(is_array($list))
+                $recipients = array_merge($recipients,$list);
+            else {
+                if('BLOCKED' == $list) {
+                    // error_log('postmark incoming BLOCKED '.$email.' '.$from);
+                }
+                else {
+                    // error_log('postmark incoming no officers list for '.$email.' '.$from);
+                }
+            }
+            $emailobj->Subject = '[officers] '.$emailobj->Subject;
         }
     }
     if(!empty($recipients)) {
-        //go ahead and send, should not contain duplicates
-        $batch = rsvpmaker_postmark_batch($emailobj, $recipients, $breakdown);
-        $result = rsvpmaker_postmark_batch_send($batch);
-        error_log('postmark forwarding for address '.var_export($forwarders,true)."\n".var_export($recipients,true));
+        $recipients = array_unique($recipients);
+        $batch = rsvpmaker_postmark_batch($emailobj, $recipients);
+        $forward_blog_ids = array_unique(array_filter(array_map('intval',$forward_blog_ids)));
+        $log_blog_id = (1 === count($forward_blog_ids)) ? reset($forward_blog_ids) : 0;
+        $result = rsvpmaker_postmark_batch_send($batch, $log_blog_id);
+        // error_log('postmark forwarding for address '.var_export($forwarders,true)."\n".var_export($recipients,true));
         $testoutput .= "\nSEND\n".$result;
     }
-    rsvpmaker_testlog('postmark_incoming_output',$testoutput);
+    // error_log('postmark_incoming_output '.$testoutput);
     return $testoutput;
 }
 
@@ -627,16 +739,20 @@ function rsvpmaker_postmark_array($source, $message_stream = 'broadcast', $slug_
 }
 
 function rsvpmaker_postmark_array_from($from,$slug_and_id,$reply_to,$postmark_settings) {
-	$rparts = explode('@',$reply_to);
+    $forwardto_from = rsvpmaker_postmark_forwardto_from_replyto($reply_to,$slug_and_id);
+    if($forwardto_from)
+        return $forwardto_from;
+
+    $rparts = explode('@',$reply_to);
 	$good_domains = $postmark_settings['sender_domains'];
 	if(in_array($rparts[1],$good_domains))
 	{	
-		$from = $reply_to;
+		return $reply_to;
 	}
 	elseif(is_array($slug_and_id)) {
-		$user = get_user_by('email',$reply_to);
-		if($user) {
-			$from = 'forwardto-'.$user->user_login.'@'.$slug_and_id['domain'];
+        $user = get_user_by('email',$reply_to);
+		if($user && !strpos($user->user_login,'@')) {
+            $from = 'forwardto-'.$user->user_login.'@'.rsvpmaker_postmark_sender_domain($slug_and_id);
 		}
 		elseif(is_array($slug_and_id) && in_array($slug_and_id['domain'],$good_domains))
 		{	
@@ -649,12 +765,94 @@ function rsvpmaker_postmark_array_from($from,$slug_and_id,$reply_to,$postmark_se
 	return $from;
 }
 
-function rsvpmaker_postmark_batch($mail, $recipients, $slug_and_id = NULL) {
+function rsvpmaker_postmark_sender_domain($slug_and_id = NULL) {
+    if(is_multisite()) {
+        $home = get_blog_option(1,'home');
+        $home = parse_url(strtolower($home), PHP_URL_HOST);
+        // error_log('rsvpmaker_postmark_sender_domain multisite home '.$home);
+    }
+    elseif(is_array($slug_and_id) && !empty($slug_and_id['blog_id'])) {
+        $home = get_option($slug_and_id['blog_id']);
+    }
+    if(empty($home)) {
+        $home = get_option('home');
+    }
+    if(empty($home))
+        $home = get_site_url();
+    $domain = parse_url(strtolower($home), PHP_URL_HOST);
+    // error_log('rsvpmaker_postmark_sender_domain '.$domain.' from '.var_export($slug_and_id,true).' based on home '.$home);
+    if(empty($domain))
+        return '';
+    return preg_replace('/^www\./','',$domain);
+}
 
-    //error_log('rsvpmaker_postmark_batch slug and id '.var_export($slug_and_id,true));
-    //wp_suspend_cache_addition(true);
+function rsvpmaker_forward_to_user($login_or_id) {
+    $recipients = array();
+    $user = (is_numeric($login_or_id)) ? get_user_by('id',$login_or_id) : get_user_by('login',$login_or_id);
+    if($user && !empty($user->user_email))
+        $recipients[] = $user->user_email;
+    return $recipients;
+}
+
+function rsvpmaker_postmark_forwardto_from_replyto($reply_to,$slug_and_id = NULL) {
+    global $postmark_settings;
+    if(empty($postmark_settings))
+        $postmark_settings = get_rsvpmaker_postmark_options();
+    $reply_to_email = sanitize_email($reply_to);
+    $domain = is_multisite() ? get_blog_option(1,'home') : get_option('home');
+    $domain = str_replace('www.','',parse_url(strtolower($domain), PHP_URL_HOST));
+    // error_log('rsvpmaker_postmark_forwardto_from_replyto '.$reply_to.' '.$domain.' '.var_export($slug_and_id,true));
+    if(strpos($reply_to,$domain)) {
+        // error_log('rsvpmaker_postmark_forwardto_from_replyto returning '.$reply_to_email);
+        return $reply_to_email;
+    }
+    if(empty($reply_to_email) && preg_match('/<([^>]+)>/',$reply_to,$matches))
+        $reply_to_email = sanitize_email($matches[1]);
+    if(empty($reply_to_email))
+        return 'info@'.$domain;
+    $user = get_user_by('email',$reply_to_email);
+    if(!$user)
+        return $postmark_settings['postmark_broadcast_from'];
+    // error_log('rsvpmaker_postmark_forwardto_from_replyto '.$user->user_login.' '.$user->ID.' '.$domain);
+    if(strpos($user->user_login,'@') || strpos($user->user_login,'-'))
+        return 'forwardto-'.$user->ID.'@'.$domain;
+    if(empty($domain)) {
+        // error_log('no domain found in rsvpmaker_postmark_forwardto_from_replyto');
+        return $postmark_settings['postmark_broadcast_from'];
+    }
+    return 'forwardto-'.$user->user_login.'@'.$domain;
+}
+
+function rsvpmaker_postmark_batch($mail, $recipients, $slug_and_id = NULL) {
     if(!is_array($recipients))
-        $recipients = array($recipients);
+    {
+        if(is_email($recipients))
+            $recipients = array($recipients);
+        else
+            return;
+    }
+    // error_log('rsvpmaker_postmark_batch recipients '.var_export($recipients,true));
+    $bypass = rsvpmail_bypass();
+    $bypass_recipients = array_intersect($recipients, $bypass);
+    // Extract addresses from $recipients that are NOT in $bypass
+    $recipients = array_diff($recipients, $bypass);
+    if(!empty($bypass_recipients)) {
+    // error_log('postmark_batch bypass recipients '.var_export($bypass_recipients,true));
+    $mail_source = is_array($mail) ? $mail : (array) $mail;
+    $bypass_mail = array();
+    $bypass_mail['subject'] = !empty($mail_source['subject']) ? $mail_source['subject'] : (!empty($mail_source['Subject']) ? $mail_source['Subject'] : '(no subject)');
+    $bypass_mail['from'] = !empty($mail_source['from']) ? $mail_source['from'] : (!empty($mail_source['From']) ? $mail_source['From'] : get_option('admin_email'));
+    $bypass_template_html = !empty($mail_source['html']) ? $mail_source['html'] : (!empty($mail_source['HtmlBody']) ? $mail_source['HtmlBody'] : '');
+    if(empty($bypass_template_html) && !empty($mail_source['TextBody'])) {
+        $bypass_template_html = wpautop($mail_source['TextBody']);
+    }
+    foreach($bypass_recipients as $to) {
+            $bypass_mail['to'] = $to;
+            $bypass_mail['html'] = rsvpmaker_personalize_email($bypass_template_html,$to);
+            // error_log('postmark_batch bypass email '.var_export($bypass_mail,true));
+            rsvpmailer($bypass_mail,$bypass);
+        }
+    }
     $recipient_names = get_transient('recipient_names');
     if(empty($recipient_names))
         $recipient_names = array();
@@ -679,7 +877,7 @@ function rsvpmaker_postmark_batch($mail, $recipients, $slug_and_id = NULL) {
     return $batch;
 }
 
-function rsvpmaker_postmark_batch_send($batch) {
+function rsvpmaker_postmark_batch_send($batch, $log_blog_id = 0) {
     global $wpdb;
     $output = '';
     $post_id = (isset($batch[0]['post_id'])) ? $batch[0]['post_id'] : 0;
@@ -700,7 +898,7 @@ function rsvpmaker_postmark_batch_send($batch) {
             $sent[] = $response->to;
     }
     if(count($sent)) {
-        rsvpmaker_postmark_sent_log($sent,$batch[0]['Subject'],$hash,$batch[0]['Tag']);
+        rsvpmaker_postmark_sent_log($sent,$batch[0]['Subject'],$hash,isset($batch[0]['Tag']) ? $batch[0]['Tag'] : '',$log_blog_id);
         $output .= sprintf('Successful sends %d',count($sent));
         foreach($sent as $e) {
             if($post_id)
@@ -741,12 +939,24 @@ function rsvpmaker_postmark_duplicate($hash) {
     return false;
 }
 
-function rsvpmaker_postmark_sent_log($sent, $subject='',$hash='', $tag='') {
-	global $wpdb, $message_blog_id;
+function rsvpmaker_postmark_detect_blog_id_from_tag($tag = '') {
+    if(empty($tag))
+        return 0;
+    if(preg_match('/^rsvpemail-([0-9]+)-[0-9]+$/',$tag,$matches))
+        return intval($matches[1]);
+    return 0;
+}
+
+function rsvpmaker_postmark_sent_log($sent, $subject='',$hash='', $tag='', $blog_id = 0) {
+    global $wpdb;
+    $name = get_bloginfo('name');
     $postmark = get_rsvpmaker_postmark_options();
-	if(empty($message_blog_id))
-		$message_blog_id = get_current_blog_id();
-	$sql = $wpdb->prepare("insert into ".$wpdb->base_prefix."postmark_tally set count=%d, subject=%s, blog_id=%s, recipients=%s,hash=%s, tag=%s",sizeof($sent),$subject,$message_blog_id,implode(',',$sent), $hash, $tag);
+    $blog_id = intval($blog_id);
+    if(empty($blog_id))
+        $blog_id = rsvpmaker_postmark_detect_blog_id_from_tag($tag);
+    if(empty($blog_id))
+        $blog_id = get_current_blog_id();
+    $sql = $wpdb->prepare("insert into ".$wpdb->base_prefix."postmark_tally set count=%d, subject=%s, blog_id=%s, recipients=%s,hash=%s, tag=%s",sizeof($sent),$subject,$blog_id,implode(',',$sent), $hash, $tag);
 	$wpdb->query($sql);
 	$sent_lately = $wpdb->get_var("SELECT SUM(count) FROM ".$wpdb->base_prefix."postmark_tally WHERE time > DATE_SUB(NOW(), INTERVAL 15 MINUTE) ");
 	$message = var_export($sent,true)."\n\n $sent_lately sent in the last 15 minutes";
@@ -768,12 +978,360 @@ function rsvpmaker_postmark_sent_log($sent, $subject='',$hash='', $tag='') {
         }
         if($score > 500)
         {
-            wp_mail($postmark['postmark_load_alert_emails'],'Heavy email volume on RSVPMaker/Postmark >' .$sent_lately. ' in past 15 minutes',"Heavy use $sent_lately within 15 minutes, warning score $score, resulting in this stream of messages\n".$overloadmessage);
+            wp_mail($postmark['postmark_load_alert_emails'],$name . ' - Heavy email volume on RSVPMaker/Postmark >' .$sent_lately. ' in past 15 minutes',"Heavy use $sent_lately within 15 minutes, warning score $score, resulting in this stream of messages\n".$overloadmessage);
         }
         elseif(!empty($postmark['volume_warning']) && !empty($overloadmessage)){
-            wp_mail($postmark['postmark_load_alert_emails'],'Recent email volume on RSVPMaker/Postmark >' .$sent_lately. ' in past 15 minutes',"Heavy use $sent_lately within 15 minutes, warning score $score, resulting in this stream of messages\n".$overloadmessage);
+            wp_mail($postmark['postmark_load_alert_emails'],$name . ' - Recent email volume on RSVPMaker/Postmark >' .$sent_lately. ' in past 15 minutes',"Heavy use $sent_lately within 15 minutes, warning score $score, resulting in this stream of messages\n".$overloadmessage);
         }
     }
+}
+
+function rsvpmaker_postmark_message_timestamp($message) {
+    $date_keys = array('ReceivedAt','SubmittedAt','MessageDate','Date');
+    foreach($date_keys as $key) {
+        if(!empty($message[$key])) {
+            $ts = strtotime($message[$key]);
+            if($ts)
+                return $ts;
+        }
+    }
+    return 0;
+}
+
+function rsvpmaker_postmark_message_value($message, $key, $default = null) {
+    if(is_array($message)) {
+        if(array_key_exists($key,$message))
+            return $message[$key];
+        $alt_keys = array(
+            strtolower($key),
+            preg_replace('/_/', '', strtolower($key)),
+        );
+        foreach($alt_keys as $alt_key) {
+            if(array_key_exists($alt_key,$message))
+                return $message[$alt_key];
+        }
+    }
+    if(is_object($message)) {
+        if($message instanceof ArrayAccess && isset($message[$key]))
+            return $message[$key];
+        if(isset($message->$key))
+            return $message->$key;
+    }
+    return $default;
+}
+
+function rsvpmaker_postmark_debug_to_array($v, $depth = 0) {
+    if($depth > 6) return '...';
+    if(is_object($v) && ($v instanceof Traversable)) {
+        $out = array();
+        foreach($v as $k => $val) {
+            $out[$k] = rsvpmaker_postmark_debug_to_array($val, $depth + 1);
+        }
+        return $out;
+    }
+    if(is_array($v)) {
+        return array_map(function($val) use ($depth) { return rsvpmaker_postmark_debug_to_array($val, $depth + 1); }, $v);
+    }
+    return $v;
+}
+
+function rsvpmaker_postmark_debug_collection($response, $key) {
+    $collection = rsvpmaker_postmark_message_value($response,$key,array());
+    if($collection instanceof Traversable)
+        return iterator_to_array($collection);
+    if(is_array($collection))
+        return $collection;
+    return array();
+}
+
+function rsvpmaker_postmark_extract_recipient($message) {
+    // Opens/clicks API uses 'Recipient' (plain string)
+    $r = rsvpmaker_postmark_message_value($message, 'Recipient', '');
+    if(is_scalar($r) && '' !== (string)$r) return (string)$r;
+    // Messages API uses 'Recipients' (array of email strings)
+    $list = rsvpmaker_postmark_message_value($message, 'Recipients', null);
+    if(null !== $list) {
+        if(is_object($list) && ($list instanceof ArrayAccess)) {
+            $first = $list[0];
+            if(is_scalar($first)) return (string)$first;
+        }
+        if(is_array($list) && !empty($list)) return (string)$list[0];
+        if(is_scalar($list)) return (string)$list;
+    }
+    return '';
+}
+
+function rsvpmaker_postmark_normalize_message_row($message, $stream_label, $stream_id) {
+    $str = function($v) { return is_scalar($v) ? (string) $v : ''; };
+    $recipient = rsvpmaker_postmark_extract_recipient($message);
+    $row = array(
+        'Subject'    => $str(rsvpmaker_postmark_message_value($message,'Subject','')),
+        'To'         => $recipient,
+        'Recipient'  => $recipient,
+        'Status'     => $str(rsvpmaker_postmark_message_value($message,'Status','')),
+        'MessageID'  => $str(rsvpmaker_postmark_message_value($message,'MessageID','')),
+        'Opens'      => (int) rsvpmaker_postmark_message_value($message,'Opens',0),
+        'Delivered'  => $str(rsvpmaker_postmark_message_value($message,'Delivered','')),
+        'DeliveredAt'=> $str(rsvpmaker_postmark_message_value($message,'DeliveredAt','')),
+        'ReceivedAt' => $str(rsvpmaker_postmark_message_value($message,'ReceivedAt','')),
+        'SubmittedAt'=> $str(rsvpmaker_postmark_message_value($message,'SubmittedAt','')),
+        'MessageDate'=> $str(rsvpmaker_postmark_message_value($message,'MessageDate','')),
+        'Date'       => $str(rsvpmaker_postmark_message_value($message,'Date','')),
+        'Clicks'     => (int) rsvpmaker_postmark_message_value($message,'Clicks',0),
+        'stream_label' => $stream_label,
+        'stream_id'    => $stream_id,
+    );
+    $row['_ts'] = rsvpmaker_postmark_message_timestamp($row);
+    return $row;
+}
+
+function rsvpmaker_postmark_enrich_message_row($client, $row, &$details_cache, $force = array()) {
+    $msg_id = !empty($row['MessageID']) ? (string) $row['MessageID'] : '';
+    if(empty($msg_id)) {
+        if(!empty($force['delivered']) && empty($row['Delivered']))
+            $row['Delivered'] = 'true';
+        return $row;
+    }
+
+    $need_details = empty($row['Subject'])
+        || empty($row['Status'])
+        || empty($row['Delivered'])
+        || empty($row['DeliveredAt'])
+        || !isset($row['Opens'])
+        || !isset($row['Clicks'])
+        || !is_numeric($row['Opens'])
+        || !is_numeric($row['Clicks'])
+        || (intval($row['Opens']) === 0 && intval($row['Clicks']) === 0 && empty($row['DeliveredAt']) && empty($row['Delivered']));
+
+    if($need_details && !array_key_exists($msg_id, $details_cache)) {
+        $details_cache[$msg_id] = array();
+        try {
+            $details = $client->getOutboundMessageDetails($msg_id);
+            $details_cache[$msg_id] = rsvpmaker_postmark_debug_to_array($details);
+        }
+        catch(PostmarkException $e) {
+            $details_cache[$msg_id] = array();
+        }
+    }
+
+    if(!empty($details_cache[$msg_id])) {
+        $details = $details_cache[$msg_id];
+        if(empty($row['Subject']))
+            $row['Subject'] = (string) rsvpmaker_postmark_message_value($details,'Subject','');
+        if(empty($row['Status']))
+            $row['Status'] = (string) rsvpmaker_postmark_message_value($details,'Status','');
+        if(empty($row['Delivered']))
+            $row['Delivered'] = (string) rsvpmaker_postmark_message_value($details,'Delivered','');
+        if(empty($row['DeliveredAt']))
+            $row['DeliveredAt'] = (string) rsvpmaker_postmark_message_value($details,'DeliveredAt','');
+        if(!isset($row['Opens']) || intval($row['Opens']) === 0)
+            $row['Opens'] = (int) rsvpmaker_postmark_message_value($details,'Opens',0);
+        if(!isset($row['Clicks']) || intval($row['Clicks']) === 0)
+            $row['Clicks'] = (int) rsvpmaker_postmark_message_value($details,'Clicks',0);
+        if(empty($row['_ts'])) {
+            $row['ReceivedAt'] = empty($row['ReceivedAt']) ? (string) rsvpmaker_postmark_message_value($details,'ReceivedAt','') : $row['ReceivedAt'];
+            $row['SubmittedAt'] = empty($row['SubmittedAt']) ? (string) rsvpmaker_postmark_message_value($details,'SubmittedAt','') : $row['SubmittedAt'];
+            $row['MessageDate'] = empty($row['MessageDate']) ? (string) rsvpmaker_postmark_message_value($details,'MessageDate','') : $row['MessageDate'];
+            $row['Date'] = empty($row['Date']) ? (string) rsvpmaker_postmark_message_value($details,'Date','') : $row['Date'];
+        }
+    }
+
+    if(!empty($force['delivered']) && empty($row['Delivered']) && empty($row['DeliveredAt']) && (empty($row['Status']) || false === stripos($row['Status'],'deliver')))
+        $row['Delivered'] = 'true';
+
+    $row['_ts'] = rsvpmaker_postmark_message_timestamp($row);
+    return $row;
+}
+
+function rsvpmaker_postmark_search_stream_messages($client, $stream_id, $stream_label, $recipient = '', $subject = '', $status_filter = 'all', $debug = false) {
+    // Only pass delivery-status filters to this endpoint; engagement (opened/clicked) uses a separate function
+    $api_status = ('delivered' === $status_filter) ? 'delivered' : NULL;
+    $results = array();
+    $details_cache = array();
+    $response = $client->getOutboundMessages(100, 0, $recipient ?: NULL, NULL, NULL, $subject ?: NULL, $api_status, NULL, NULL, NULL, $stream_id);
+    if($debug) {
+        $params = array('count'=>100,'recipient'=>$recipient?:null,'subject'=>$subject?:null,'status'=>$api_status,'messagestream'=>$stream_id);
+        $raw = rsvpmaker_postmark_debug_to_array($response);
+        $messages_debug = rsvpmaker_postmark_debug_collection($response,'Messages');
+        $msg_count = count($messages_debug);
+        $sample = $msg_count ? array_slice(array_map('rsvpmaker_postmark_debug_to_array',$messages_debug), 0, 3) : array();
+        echo '<details open><summary><strong>Debug: getOutboundMessages &mdash; '. esc_html($stream_label).' ('. esc_html($stream_id).')</strong></summary>';
+        echo '<p><strong>Params:</strong> <code>'. esc_html(json_encode($params)).'</code></p>';
+        echo '<p><strong>TotalCount:</strong> '. esc_html((string) rsvpmaker_postmark_message_value($raw,'TotalCount','?')).' | <strong>Messages in response:</strong> '. esc_html($msg_count).'</p>';
+        if($sample) echo '<pre style="overflow:auto;max-height:300px;background:#f6f7f7;padding:10px">'. esc_html(json_encode($sample, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)).'</pre>';
+        echo '</details>';
+    }
+    $messages = rsvpmaker_postmark_message_value($response,'Messages',array());
+    if(empty($messages) || !(is_array($messages) || $messages instanceof Traversable))
+        return $results;
+    foreach($messages as $message) {
+        $row = rsvpmaker_postmark_normalize_message_row($message,$stream_label,$stream_id);
+        $results[] = rsvpmaker_postmark_enrich_message_row($client, $row, $details_cache, array('delivered' => ('delivered' === $status_filter)));
+    }
+    return $results;
+}
+
+function rsvpmaker_postmark_search_stream_engagement($client, $stream_id, $stream_label, $recipient = '', $subject = '', $type = 'opens', $debug = false) {
+    $results = array();
+    if('opens' === $type) {
+        $response = $client->getOpenStatistics(100, 0, $recipient ?: NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $stream_id);
+        $items = $response->Opens;
+        $status_label = 'Opened';
+    } else {
+        $response = $client->getClickStatistics(100, 0, $recipient ?: NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $stream_id);
+        $items = $response->Clicks;
+        $status_label = 'Clicked';
+    }
+    if($debug) {
+        $endpoint = ('opens' === $type) ? 'getOpenStatistics' : 'getClickStatistics';
+        $response_key = ('opens' === $type) ? 'Opens' : 'Clicks';
+        $params = array('count'=>100,'recipient'=>$recipient?:null,'messagestream'=>$stream_id);
+        $raw = rsvpmaker_postmark_debug_to_array($response);
+        $items_debug = rsvpmaker_postmark_debug_collection($response,$response_key);
+        $item_count = count($items_debug);
+        $sample = $item_count ? array_slice(array_map('rsvpmaker_postmark_debug_to_array',$items_debug), 0, 3) : array();
+        echo '<details open><summary><strong>Debug: '. esc_html($endpoint).' &mdash; '. esc_html($stream_label).' ('. esc_html($stream_id).')</strong></summary>';
+        echo '<p><strong>Params:</strong> <code>'. esc_html(json_encode($params)).'</code></p>';
+        echo '<p><strong>TotalCount:</strong> '. esc_html((string) rsvpmaker_postmark_message_value($raw,'TotalCount','?')).' | <strong>Items in response:</strong> '.$item_count.'</p>';
+        if($sample) echo '<pre style="overflow:auto;max-height:300px;background:#f6f7f7;padding:10px">'. esc_html(json_encode($sample, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)).'</pre>';
+        echo '</details>';
+    }
+    if(empty($items) || !(is_array($items) || $items instanceof Traversable))
+        return $results;
+    $str = function($v) { return is_scalar($v) ? (string)$v : ''; };
+    $details_cache = array();
+    $seen = array();
+    foreach($items as $item) {
+        $msg_id = $str(rsvpmaker_postmark_message_value($item,'MessageID',''));
+        if(!empty($msg_id)) {
+            if(isset($seen[$msg_id])) continue;
+            $seen[$msg_id] = true;
+        }
+        $subj = $str(rsvpmaker_postmark_message_value($item,'Subject',''));
+        $recip = $str(rsvpmaker_postmark_message_value($item,'Recipient',''));
+        $received = $str(rsvpmaker_postmark_message_value($item,'ReceivedAt',''));
+        $row = array(
+            'Subject'     => $subj,
+            'To'          => $recip,
+            'Recipient'   => $recip,
+            'Status'      => $status_label,
+            'MessageID'   => $msg_id,
+            'Opens'       => ('opens' === $type) ? 1 : 0,
+            'Clicks'      => ('opens' !== $type) ? 1 : 0,
+            'Delivered'   => '',
+            'DeliveredAt' => '',
+            'ReceivedAt'  => $received,
+            'SubmittedAt' => '',
+            'MessageDate' => '',
+            'Date'        => '',
+            'stream_label' => $stream_label,
+            'stream_id'    => $stream_id,
+        );
+        $row = rsvpmaker_postmark_enrich_message_row($client, $row, $details_cache);
+        if(!empty($subject) && false === stripos((string) $row['Subject'], $subject))
+            continue;
+        $results[] = $row;
+    }
+    return $results;
+}
+
+function rsvpmaker_postmark_status_flags($message) {
+    $status = strtolower(isset($message['Status']) ? $message['Status'] : '');
+    $opens   = isset($message['Opens'])  ? intval($message['Opens'])  : 0;
+    $clicks  = isset($message['Clicks']) ? intval($message['Clicks']) : 0;
+    $opened  = ($opens  > 0) || (strpos($status,'open') !== false);
+    $clicked = ($clicks > 0) || (strpos($status,'link') !== false) || (strpos($status,'click') !== false);
+    $processed = (!empty($message['MessageID']) || !empty($status));
+    $delivered = (strpos($status,'deliver') !== false) || !empty($message['DeliveredAt']) || (!empty($message['Delivered']) && 'false' !== strtolower((string) $message['Delivered']));
+    return array(
+        'opened'    => $opened,
+        'clicked'   => $clicked,
+        'processed' => $processed,
+        'delivered' => $delivered,
+    );
+}
+
+function rsvpmaker_postmark_matches_status_filter($message, $status_filter = 'all') {
+    if(empty($status_filter) || 'all' === $status_filter)
+        return true;
+    $flags = rsvpmaker_postmark_status_flags($message);
+    if('opened'    === $status_filter) return !empty($flags['opened']);
+    if('clicked'   === $status_filter) return !empty($flags['clicked']);
+    if('delivered' === $status_filter) return !empty($flags['delivered']);
+    return true;
+}
+
+function rsvpmaker_postmark_status_badges($message) {
+    $flags = rsvpmaker_postmark_status_flags($message);
+    $output = '';
+    $output .= sprintf('<span class="postmark-status-badge %s">Opened</span>',$flags['opened']    ? 'on' : 'off');
+    $output .= sprintf('<span class="postmark-status-badge %s">Clicked</span>',$flags['clicked']   ? 'on' : 'off');
+    $output .= sprintf('<span class="postmark-status-badge %s">Delivered</span>',$flags['delivered'] ? 'on' : 'off');
+    $output .= sprintf('<span class="postmark-status-badge %s">Processed</span>',$flags['processed'] ? 'on' : 'off');
+    return $output;
+}
+
+function rsvpmaker_postmark_merge_status_rows($base_rows, $status_rows) {
+    if(empty($base_rows) || empty($status_rows))
+        return $base_rows;
+
+    $base_index = array();
+    foreach($base_rows as $index => $row) {
+        if(!empty($row['MessageID']))
+            $base_index[(string) $row['MessageID']] = $index;
+    }
+
+    foreach($status_rows as $status_row) {
+        if(empty($status_row['MessageID']))
+            continue;
+        $msg_id = (string) $status_row['MessageID'];
+        if(!isset($base_index[$msg_id]))
+            continue;
+        $target_index = $base_index[$msg_id];
+        if(!empty($status_row['Opens']))
+            $base_rows[$target_index]['Opens'] = max(intval($base_rows[$target_index]['Opens']), intval($status_row['Opens']));
+        if(!empty($status_row['Clicks']))
+            $base_rows[$target_index]['Clicks'] = max(intval($base_rows[$target_index]['Clicks']), intval($status_row['Clicks']));
+        if(!empty($status_row['Delivered']))
+            $base_rows[$target_index]['Delivered'] = $status_row['Delivered'];
+        if(!empty($status_row['DeliveredAt']))
+            $base_rows[$target_index]['DeliveredAt'] = $status_row['DeliveredAt'];
+        if(empty($base_rows[$target_index]['Subject']) && !empty($status_row['Subject']))
+            $base_rows[$target_index]['Subject'] = $status_row['Subject'];
+        if(empty($base_rows[$target_index]['To']) && !empty($status_row['To']))
+            $base_rows[$target_index]['To'] = $status_row['To'];
+        if(empty($base_rows[$target_index]['Recipient']) && !empty($status_row['Recipient']))
+            $base_rows[$target_index]['Recipient'] = $status_row['Recipient'];
+        if(empty($base_rows[$target_index]['Status']) && !empty($status_row['Status']))
+            $base_rows[$target_index]['Status'] = $status_row['Status'];
+        $base_rows[$target_index]['_ts'] = rsvpmaker_postmark_message_timestamp($base_rows[$target_index]);
+    }
+
+    return $base_rows;
+}
+
+function rsvpmaker_postmark_monthly_sent_summary($client, $months = 12) {
+    $summary = array();
+    $current_month_start = strtotime(date('Y-m-01'));
+    for($i = $months - 1; $i >= 0; $i--) {
+        $month_start = strtotime("-{$i} months", $current_month_start);
+        $fromdate = date('Y-m-01', $month_start);
+        $todate = date('Y-m-t', $month_start);
+        $overview = $client->getOutboundOverviewStatistics(NULL, $fromdate, $todate, NULL);
+        $sent = 0;
+        if(isset($overview['sent']))
+            $sent = intval($overview['sent']);
+        elseif(isset($overview['Sent']))
+            $sent = intval($overview['Sent']);
+        $summary[] = array(
+            'month_label' => date_i18n('F Y', $month_start),
+            'fromdate' => $fromdate,
+            'todate' => $todate,
+            'sent' => $sent,
+        );
+    }
+
+    return $summary;
 }
 
 function rsvpmaker_postmark_show_sent_log() {
@@ -785,41 +1343,202 @@ function rsvpmaker_postmark_show_sent_log() {
     $days = isset($_GET['days']) ? intval($_GET['days']) : 31;
     
     if(isset($_GET['monthly'])) {
-        $results = $wpdb->get_results($wpdb->prepare("SELECT blog_id, sum(count) total, DATE_FORMAT(time,'%Y-%m') as ym FROM %i ".(($blog_id > 1) ? ' WHERE blog_id='.intval($blog_id).' ' : '') ." group by blog_id, ym order by ".(isset($_GET['by_volume'])) ? 'total DESC' : 'blog_id, ym DESC',$table));
+        $sql = $wpdb->prepare("SELECT blog_id, sum(count) total, DATE_FORMAT(time,'%Y-%m') as ym FROM %i ".(($blog_id > 1) ? ' WHERE blog_id='.intval($blog_id).' ' : '') ." group by blog_id, ym order by ".((isset($_GET['by_volume'])) ? 'total DESC' : 'blog_id, ym DESC'),$table);
+        $results = $wpdb->get_results($sql);
         if($results) {
             echo '<h2>Monthly Volume</h2>';
             if(!isset($_GET['by_volume'])) {
                 $vlink = admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&monthly=1&by_volume=1');
                 if(isset($_GET['blog_id']))
                     $vlink .= '&blog_id='.intval($_GET['blog_id']);
-                printf('<p>Sort <a href="%s">by volume</a></p>',$vlink);
+                printf('<p>Sort <a href="%s">by volume</a></p>',esc_url($vlink));
             }
 
             echo '<table class="wp-list-table widefat striped"><tr><th>Site</th><th>URL</th><th>Month</th><th>Total</th></tr>';
             foreach($results as $row) {
                 $name = (is_multisite()) ? get_blog_option($row->blog_id,'blogname') : get_option('blogname');
                 $home = (is_multisite()) ? get_blog_option($row->blog_id,'home') : get_option('home');
-                printf('<tr><td>%s</td><td><a href="%s">%s</a></td><td>%s</td><td>%s</td></tr>',$name,$home,$home,$row->ym,$row->total);
+                printf('<tr><td>%s</td><td><a href="%s">%s</a></td><td>%s</td><td>%s</td></tr>', esc_html($name),esc_url($home), esc_html($home), esc_html($row->ym), esc_html($row->total));
             }
             echo '</table>';    
         }
     }
+    if(isset($_GET['monthly_api'])) {
+        echo '<h2>Postmark API Sent Messages by Month (Past Year)</h2>';
+        if(rsvpmaker_postmark_is_active()) {
+            $postmark_settings = get_rsvpmaker_postmark_options();
+            $postmark_settings_key = ('production' == $postmark_settings['postmark_mode']) ? $postmark_settings['postmark_production_key'] : $postmark_settings['postmark_sandbox_key'];
+            $client = new PostmarkClient($postmark_settings_key);
+            try {
+                $monthly_summary = rsvpmaker_postmark_monthly_sent_summary($client, 12);
+                $year_total = 0;
+                echo '<table class="wp-list-table widefat striped"><thead><tr><th>Month</th><th>Date Range</th><th>Sent</th></tr></thead><tbody>';
+                foreach($monthly_summary as $month_row) {
+                    $year_total += intval($month_row['sent']);
+                    printf('<tr><td>%s</td><td>%s to %s</td><td>%d</td></tr>',
+                        esc_html($month_row['month_label']),
+                        esc_html($month_row['fromdate']),
+                        esc_html($month_row['todate']),
+                        intval($month_row['sent'])
+                    );
+                }
+                printf('<tr><th colspan="2">Total (Past 12 Months)</th><th>%d</th></tr>',intval($year_total));
+                echo '</tbody></table>';
+            }
+            catch(PostmarkException $e) {
+                printf('<p><strong>Postmark stats error:</strong> %s</p>', esc_html($e->getMessage()));
+            }
+        }
+        else
+            echo '<p>Postmark monthly API summary is available when Postmark integration is active.</p>';
+    }
     echo '<p>Postmark is the service we use for reliable email delivery. Here is a record of emails submitted to the Postmark service within the last month.</p>';
-    printf('<p>See summary <a href="%s">by month</a> | <a href="%s">by volume</a></p>',admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&monthly=1'),admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&monthly=1&by_volume=1'));
+
+    $search_recipient = isset($_GET['pm_recipient']) ? strtolower(sanitize_text_field(wp_unslash($_GET['pm_recipient']))) : '';
+    $search_subject = isset($_GET['pm_subject']) ? strtolower(sanitize_text_field(wp_unslash($_GET['pm_subject']))) : '';
+    $search_status = isset($_GET['pm_status']) ? sanitize_key(wp_unslash($_GET['pm_status'])) : 'all';
+    if(!in_array($search_status,array('all','opened','clicked','delivered'),true))
+        $search_status = 'all';
+    $pm_debug = !empty($_GET['pm_debug']);
+    $run_search = (!empty($search_recipient) || !empty($search_subject) || ('all' !== $search_status) || $pm_debug);
+
+    echo '<style>
+    .postmark-search-grid { display:grid; grid-template-columns: minmax(200px,1fr) minmax(200px,1fr) minmax(160px,220px) auto; gap: 12px; align-items:end; margin: 12px 0 18px 0; }
+    .postmark-search-grid label { display:block; font-weight:600; margin-bottom:4px; }
+    .postmark-search-grid input[type="text"], .postmark-search-grid input[type="email"], .postmark-search-grid select { width:100%; }
+    .postmark-status-badge { display:inline-block; margin:0 6px 6px 0; padding:3px 8px; border-radius:999px; font-size:11px; font-weight:600; border:1px solid #ccd0d4; }
+    .postmark-status-badge.on { background:#e8f7ec; color:#0f5132; border-color:#7fd19a; }
+    .postmark-status-badge.off { background:#f8f9fa; color:#6c757d; border-color:#d0d7de; }
+    @media (max-width: 782px) { .postmark-search-grid { grid-template-columns: 1fr; } }
+    </style>';
+
+    printf('<form method="get" action="%s">',esc_url(admin_url('edit.php')));
+    echo '<input type="hidden" name="post_type" value="rsvpemail">';
+    echo '<input type="hidden" name="page" value="rsvpmaker_postmark_show_sent_log">';
+    if(isset($_GET['blog_id']))
+        printf('<input type="hidden" name="blog_id" value="%d">',intval($_GET['blog_id']));
+    if(isset($_GET['days']))
+        printf('<input type="hidden" name="days" value="%d">',intval($_GET['days']));
+    echo '<h3>Search Postmark Streams</h3>';
+    echo '<p>Search sent messages across broadcast and transactional streams by recipient email and/or subject keywords.</p>';
+    echo '<div class="postmark-search-grid">';
+    printf('<div><label for="pm_recipient">Recipient</label><input type="text" id="pm_recipient" name="pm_recipient" value="%s" placeholder="name@example.com"></div>',esc_attr($search_recipient));
+    printf('<div><label for="pm_subject">Subject Keywords</label><input type="text" id="pm_subject" name="pm_subject" value="%s" placeholder="meeting reminder"></div>',esc_attr($search_subject));
+    printf('<div><label for="pm_status">Status</label><select id="pm_status" name="pm_status"><option value="all" %s>All</option><option value="opened" %s>Opened</option><option value="clicked" %s>Clicked</option><option value="delivered" %s>Delivered</option></select></div>',selected($search_status,'all',false),selected($search_status,'opened',false),selected($search_status,'clicked',false),selected($search_status,'delivered',false));
+    echo '<div><button class="button button-primary">Search</button></div>';
+    echo '</div>';
+    printf('<p><label><input type="checkbox" name="pm_debug" value="1" %s> Show debug info (raw API query &amp; response)</label></p>',checked($pm_debug,true,false));
+    echo '</form>';
+
+    if($run_search) {
+        if(rsvpmaker_postmark_is_active()) {
+            $postmark_settings = get_rsvpmaker_postmark_options();
+            $postmark_settings_key = ('production' == $postmark_settings['postmark_mode']) ? $postmark_settings['postmark_production_key'] : $postmark_settings['postmark_sandbox_key'];
+            $client = new PostmarkClient($postmark_settings_key);
+            $stream_map = array(
+                'Broadcast' => empty($postmark_settings['postmark_broadcast_slug']) ? 'broadcast' : $postmark_settings['postmark_broadcast_slug'],
+                'Transactional' => empty($postmark_settings['postmark_tx_slug']) ? 'outbound' : $postmark_settings['postmark_tx_slug'],
+            );
+            $search_results = array();
+            $all_results_fallback = array();
+            try {
+                foreach($stream_map as $label => $stream_id) {
+                    if('opened' === $search_status) {
+                        $stream_results = rsvpmaker_postmark_search_stream_engagement($client,$stream_id,$label,$search_recipient,$search_subject,'opens',$pm_debug);
+                        $stream_results = rsvpmaker_postmark_merge_status_rows($stream_results, rsvpmaker_postmark_search_stream_engagement($client,$stream_id,$label,$search_recipient,$search_subject,'clicks',$pm_debug));
+                        $stream_results = rsvpmaker_postmark_merge_status_rows($stream_results, rsvpmaker_postmark_search_stream_messages($client,$stream_id,$label,$search_recipient,$search_subject,'delivered',$pm_debug));
+                    } elseif('clicked' === $search_status) {
+                        $stream_results = rsvpmaker_postmark_search_stream_engagement($client,$stream_id,$label,$search_recipient,$search_subject,'clicks',$pm_debug);
+                    } elseif('all' === $search_status) {
+                        $stream_results = rsvpmaker_postmark_search_stream_messages($client,$stream_id,$label,$search_recipient,$search_subject,'all',$pm_debug);
+                        if(!empty($stream_results))
+                            $all_results_fallback = array_merge($all_results_fallback,$stream_results);
+                        $stream_results = rsvpmaker_postmark_merge_status_rows($stream_results, rsvpmaker_postmark_search_stream_engagement($client,$stream_id,$label,$search_recipient,$search_subject,'opens',$pm_debug));
+                        $stream_results = rsvpmaker_postmark_merge_status_rows($stream_results, rsvpmaker_postmark_search_stream_engagement($client,$stream_id,$label,$search_recipient,$search_subject,'clicks',$pm_debug));
+                        $stream_results = rsvpmaker_postmark_merge_status_rows($stream_results, rsvpmaker_postmark_search_stream_messages($client,$stream_id,$label,$search_recipient,$search_subject,'delivered',$pm_debug));
+                    } else {
+                        $stream_results = rsvpmaker_postmark_search_stream_messages($client,$stream_id,$label,$search_recipient,$search_subject,$search_status,$pm_debug);
+                        if('delivered' === $search_status) {
+                            $stream_results = rsvpmaker_postmark_merge_status_rows($stream_results, rsvpmaker_postmark_search_stream_engagement($client,$stream_id,$label,$search_recipient,$search_subject,'opens',$pm_debug));
+                            $stream_results = rsvpmaker_postmark_merge_status_rows($stream_results, rsvpmaker_postmark_search_stream_engagement($client,$stream_id,$label,$search_recipient,$search_subject,'clicks',$pm_debug));
+                        }
+                    }
+                    if(!empty($stream_results))
+                        $search_results = array_merge($search_results,$stream_results);
+                }
+            }
+            catch(PostmarkException $e) {
+                printf('<p><strong>Search error:</strong> %s</p>', esc_html($e->getMessage()));
+                $search_results = array();
+            }
+
+            if('all' !== $search_status) {
+                $search_results = array_values(array_filter($search_results,function($row) use ($search_status) {
+                    return rsvpmaker_postmark_matches_status_filter($row,$search_status);
+                }));
+            }
+            elseif(empty($search_results) && !empty($all_results_fallback)) {
+                $search_results = $all_results_fallback;
+            }
+
+            if(!empty($search_results)) {
+                usort($search_results,function($a,$b){
+                    return (($b['_ts'] ?? 0) <=> ($a['_ts'] ?? 0));
+                });
+            }
+
+            if(!empty($search_results)) {
+                printf('<p><strong>%d</strong> matching messages found across both streams.</p>',count($search_results));
+                echo '<table class="wp-list-table widefat striped"><thead><tr><th>Subject</th><th>Date / Time</th><th>Recipient</th><th>Stream</th><th>Status</th></tr></thead><tbody>';
+                foreach($search_results as $row) {
+                    $subject = !empty($row['Subject']) ? $row['Subject'] : '(no subject)';
+                    $recipient = !empty($row['To']) ? $row['To'] : (isset($row['Recipient']) ? $row['Recipient'] : '');
+                    $status = !empty($row['Status']) ? $row['Status'] : 'Unknown';
+                    $ts = !empty($row['_ts']) ? intval($row['_ts']) : 0;
+                    $when = $ts ? rsvpmaker_date($rsvp_options['long_date'].' '.$time_format,$ts) : 'n/a';
+                    printf('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s<br><small>%s</small></td><td>%s<br><small>%s</small></td></tr>',
+                         esc_html($subject),
+                         esc_html($when),
+                         esc_html($recipient),
+                         esc_html($row['stream_label']),
+                         esc_html($row['stream_id']),
+                        wp_kses(rsvpmaker_postmark_status_badges($row), dcarr_kses_form()),
+                         esc_html($status)
+                    );
+                }
+                echo '</tbody></table>';
+            }
+            else {
+                echo '<p>No matching sent messages found in broadcast or transactional streams.</p>';
+            }
+        }
+        else {
+            echo '<p>Postmark search is available when Postmark integration is active.</p>';
+        }
+    }
+
+    printf('<p>See summary <a href="%s">by month</a> | <a href="%s">by volume</a> | <a href="%s">from Postmark API (past year)</a> | Or <a href="%s">show opens/clicks</a> (opens / clicks)</p>',esc_url(admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&monthly=1')),esc_url(admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&monthly=1&by_volume=1')),esc_url(admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&monthly_api=1')),esc_url(admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&clicks=1')));
     $grandtotal = 0;
+
+    echo '<div id="postmark_sent_log_details" style="display:'.(isset($_GET['details']) || isset($_GET['clicks']) ? 'block' : 'none').'">';
     
-    $results = $wpdb->get_results($wpdb->prepare("SELECT sum(count) total, blog_id FROM %i WHERE time > DATE_SUB(NOW(), INTERVAL %d DAY) ".($blog_id > 1) ? ' AND blog_id='.$blog_id : ''." group by blog_id",$table,$days));
+    $sql = $wpdb->prepare("SELECT sum(count) total, blog_id FROM %i WHERE time > DATE_SUB(NOW(), INTERVAL %d DAY)", $table, $days);
+    if ($blog_id > 1) {
+        $sql .= $wpdb->prepare(" AND blog_id=%d", $blog_id);
+    }
+    $sql .= " group by blog_id";
+    $results = $wpdb->get_results($sql);
     foreach($results as $row) {
         $name = (is_multisite()) ? get_blog_option($row->blog_id,'blogname') : get_option('blogname');
-        $text = sprintf('<strong>%s</strong>: %d (<a href="%s">monthly</a>)',$name,$row->total,admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&monthly=1&blog_id='.$row->blog_id));
+        $text = sprintf('<strong>%s</strong>: %d (<a href="%s">monthly</a>)', esc_html($name),$row->total,esc_url(admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&monthly=1&blog_id='.$row->blog_id)));
         $sums[$name] = $text;
         $grandtotal += $row->total;
     }
     if(!empty($sums)) {
         ksort($sums);
-        echo '<p>Totals: '.implode(', ',$sums).'</p>';
+        echo '<p>Totals: '. esc_html(implode(', ',$sums)).'</p>';
         if($blog_id == 1)
-            echo '<p><strong>Combined</strong>: '.$grandtotal.'</p>';
+            echo '<p><strong>Combined</strong>: '.intval($grandtotal).'</p>';
     }
 
     if(rsvpmaker_postmark_is_live()) {
@@ -829,7 +1548,7 @@ function rsvpmaker_postmark_show_sent_log() {
         $offset = 0;
         $recipient = NULL;
         $target_tag = isset($_GET['tag']) ? sanitize_text_field($_GET['tag']) : NULL;
-        if($client) {
+        if($client) { try {
             $clicks = $client->getClickStatistics(500,$offset,$recipient,$target_tag);
             $clickcount = 0;
             if(!empty($clicks['clicks'])) {
@@ -843,25 +1562,25 @@ function rsvpmaker_postmark_show_sent_log() {
                     else {
                         $tag = empty($click['Tag']) ? 'misc' : $click['tag'];
                         $email = isset($_GET['hide']) ? rsvpmaker_partiallyHideEmail($click['recipient']) : $click['recipient'];
-                        $clicklog[$tag][] = sprintf('%s clicked by <strong>%s</strong> %s, Message ID %s',$click['originallink'],$email,$click['geo']['country'],$click['MessageId']);
+                        $clicklog[$tag][] = sprintf('%s clicked by <strong>%s</strong> %s, Message ID %s', esc_html($click['originallink']), esc_html($email), esc_html($click['geo']['country']), esc_html($click['MessageId']));
                     }
                 }
             }
             if($clickcount)
             {
-                printf('<h3>Clicks: %d <a href="%s">(details)</a></h3>',$clickcount,$detailsurl);
+                printf('<h3>Clicks: %d <a href="%s">(details)</a></h3>',intval($clickcount),esc_url($detailsurl));
                 foreach($clicklog as $tag => $items)
                 {
                     $title = ('misc' == $tag) ? 'miscellaneous' : rsvpmaker_postmark_tag_to_title($tag);
                     if(empty($title))
                         $title = 'miscellaneous';
-                    printf('<p><strong>%s</strong> %s clicks</p>',$title,sizeof($items));
+                    printf('<p><strong>%s</strong> %s clicks</p>', esc_html($title),sizeof($items));
                     if(isset($_GET['details']))
-                        echo '<p>'.implode('<br>',$items).'</p>';
+                        echo '<p>'. esc_html(implode('<br>',$items)).'</p>';
                 }
             }
             if(!empty($unsub))
-                printf('<p>Unsubscribe clicks: %s</p>',implode(', ',$unsub));
+                printf('<p>Unsubscribe clicks: %s</p>', esc_html(implode(', ',$unsub)));
             $opens = $client->getOpenStatistics(500, $offset, $recipient, $target_tag);
             $opencount = 0;
             if($opens['totalcount']) {
@@ -877,55 +1596,33 @@ function rsvpmaker_postmark_show_sent_log() {
             }
             if($opencount)
                 {
-                printf('<h3>Opens: %d <a href="%s">(details)</a></h3>',$opencount,$detailsurl);                    
+                printf('<h3>Opens: %d <a href="%s">(details)</a></h3>',$opencount,esc_url($detailsurl));                    
                 foreach($opened as $tag => $items) 
                     {
                         $title = ('misc' == $tag) ? 'miscellaneous' : rsvpmaker_postmark_tag_to_title($tag);
                         if(empty($title))
                             $title = 'miscellaneous';
-                        printf('<p><strong>%s</strong> (<a href="%s">Details</a>) %s opens</p>',$title,admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&details=1&tag='.$tag),sizeof($items));
+                        printf('<p><strong>%s</strong> (<a href="%s">Details</a>) %s opens</p>', esc_html($title),esc_url(admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&details=1&tag='.$tag)),sizeof($items));
                         if(isset($_GET['details']))
-                            echo '<p>'.implode(', ',$items).'</p>';
+                            echo '<p>'. esc_html(implode(', ',$items)).'</p>';
                     }
             }
             else {
                 echo '<p>No email opens detected - check whether open tracking and link tracking are active on the Postmark server.</p>';
             }
 
-            if(1 == $blog_id) {
-                if(!wp_get_schedule('rsvpmaker_postmark_suppressions')) {
-                    wp_schedule_event( rsvpmaker_strtotime('23:00:00'), 'daily', 'rsvpmaker_postmark_suppressions' );
-                }
-                $ignore = get_option('ignore_postmark_supressions');	
-                $suppressions = $client->getSuppressions('broadcast');
-                if(isset($suppressions['suppressions'])) {
-                    echo '<p>Suppressions (bad or blocked): ';
-                    foreach($suppressions['suppressions'] as $s) {
-                        $email = strtolower($s['EmailAddress']);
-                        if(is_array($ignore) && in_array($email,$ignore)) {
-                            $suppressionChanges = array(new SuppressionChangeRequest($email));
-                            $messageStream = "broadcast";
-                            $result = $client->deleteSuppressions($suppressionChanges, $messageStream);                        
-                            $messageStream = "outbound";
-                            $result = $client->deleteSuppressions($suppressionChanges, $messageStream);
-                            continue;
-                        }
-                        else {
-                            echo $email.' '.$s['CreatedAt'].' ';
-                            rsvpmail_add_problem($email,$s['SuppressionReason']);    
-                        }
-                    } 
-                    echo '<p>';
-                }            
-            }
-        }
+        } catch(PostmarkException $e) {
+            printf('<p><strong>Postmark stats error:</strong> %s</p>', esc_html($e->getMessage()));
+        } }
     }
 
+    echo '</div>';
+
     $days = (isset($_GET['days'])) ? intval($_GET['days']) : 31;
-    printf('<form method="get" action="%s">Showing outgoing message data for <input type="hidden" name="post_type" value="rsvpemail" ><input type="hidden" name="page" value="rsvpmaker_postmark_show_sent_log" ><input name="days" value="%s"> days <button>Change</button></form>',admin_url('edit.php'),$days);
+    printf('<form method="get" action="%s">Showing outgoing message data for <input type="hidden" name="post_type" value="rsvpemail" ><input type="hidden" name="page" value="rsvpmaker_postmark_show_sent_log" ><input name="days" value="%s"> days <button>Change</button></form>',esc_url(admin_url('edit.php')),esc_attr($days));
 
     if($blog_id > 1) {
-        $results = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i WHERE time > DATE_SUB(NOW(), INTERVAL %d DAY) AND blog_id=%d ORDER BY id DESC",$table, $days, $blog_id));
+        $results = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i WHERE time > DATE_SUB(NOW(), INTERVAL %d DAY) AND blog_id=%d ORDER BY id DESC",esc_sql($table), $days, $blog_id));
         $showmulti = false;
     }
     else {
@@ -936,13 +1633,40 @@ function rsvpmaker_postmark_show_sent_log() {
     echo '<table class="wp-list-table widefat striped"><thead><tr><th>Subject</th><th># Recipients</th><th>Blog ID</th><th>Recipients</th><th>Details</th></tr></thead><tbody>';
     foreach($results as $row) {
         if(isset($_GET['showall']) && $row->id == intval($_GET['showall']))
-            $recipients = str_replace(',',', ',$row->recipients);
+            $recipients = wp_kses_post(str_replace(',',', ',$row->recipients));
         else
-            $recipients = (strlen($row->recipients) > 200) ? substr($row->recipients,0,100).'... (<a href="'.admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&showall='.$row->id).'#row'.$row->id.'">Show All</a>)' : $row->recipients;
-        $prompt = empty($row->tag) ? '' : sprintf('<a href="%s">Opens/Clicks</a><br>%s',admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&details=1&tag='.$row->tag),$row->tag);
-        printf('<tr id="row%d"><td>%s<br>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',$row->id,$row->subject,rsvpmaker_date($rsvp_options['long_date'].' '.$time_format,strtotime($row->time)).' '.$row->time,$row->count,$row->blog_id,$recipients,$prompt);
+            $recipients = wp_kses_post((strlen($row->recipients) > 200) ? substr($row->recipients,0,100).'... (<a href="'.esc_url(admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&showall='.$row->id)).'#row'.intval($row->id).'">Show All</a>)' : $row->recipients);
+        $prompt = empty($row->tag) ? '' : sprintf('<a href="%s">Opens/Clicks</a><br>%s',esc_url(admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_postmark_show_sent_log&details=1&tag='.$row->tag)), esc_html($row->tag));
+        printf('<tr id="row%d"><td>%s<br>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',$row->id, esc_html($row->subject),rsvpmaker_date($rsvp_options['long_date'].' '.$time_format,strtotime($row->time)).' '. esc_html($row->time), esc_html($row->count), esc_html($row->blog_id), esc_html($recipients),wp_kses($prompt, dcarr_kses_form()));
     }
     echo '</tbody></table>';
+
+    if(1 == $blog_id) {
+        if(!wp_get_schedule('rsvpmaker_postmark_suppressions')) {
+            wp_schedule_event( rsvpmaker_strtotime('23:00:00'), 'daily', 'rsvpmaker_postmark_suppressions' );
+        }
+        $ignore = get_option('ignore_postmark_supressions');	
+        $suppressions = $client->getSuppressions('broadcast');
+        if(isset($suppressions['suppressions'])) {
+            echo '<p>Suppressions (bad or blocked): ';
+            foreach($suppressions['suppressions'] as $s) {
+                $email = strtolower($s['EmailAddress']);
+                if(is_array($ignore) && in_array($email,$ignore)) {
+                    $suppressionChanges = array(new SuppressionChangeRequest($email));
+                    $messageStream = "broadcast";
+                    $result = $client->deleteSuppressions($suppressionChanges, $messageStream);                        
+                    $messageStream = "outbound";
+                    $result = $client->deleteSuppressions($suppressionChanges, $messageStream);
+                    continue;
+                }
+                else {
+                    echo  esc_html($email).' '. esc_html($s['CreatedAt']).' ';
+                    rsvpmail_add_problem($email,$s['SuppressionReason']);    
+                }
+            } 
+            echo '<p>';
+        }            
+    }
 
     $sql = $wpdb->prepare("SELECT meta_value from %i WHERE meta_key='rsvpmail_postmark_error' ORDER BY meta_id DESC LIMIT 100",$wpdb->postmeta);
 
@@ -952,12 +1676,11 @@ function rsvpmaker_postmark_show_sent_log() {
         foreach($results as $row) {
             preg_match('/inactive addresses: ([^\s]+). Inactive/',$row->meta_value,$matches);
             if(!empty($matches[1])) {
-            if(!rsvpmail_is_problem($matches[1]))
-                rsvpmail_add_problem($matches[1],'inactive address detected in Postmark error log');
-            echo '<li>inactive: '.$matches[1]. ' '.var_export(rsvpmail_is_problem($matches[1]),true). '</li>';
+            // Do not auto-block from historical error-log text. Active suppressions are synced above.
+            echo '<li>inactive (log only): '. esc_html($matches[1]). ' '. esc_html(var_export(rsvpmail_is_problem($matches[1]),true)). '</li>';
             }
             else
-            echo '<li>'.var_export($matches,true).' '.$row->meta_value.'</li>';
+            echo '<li>'. esc_html(var_export($matches,true)).' '. esc_html($row->meta_value).'</li>';
         }
         echo '</ul>';
     }
@@ -1120,7 +1843,7 @@ function rsvpmaker_postmark_forwarder_tester() {
             }
 
         }
-        $output .= sprintf('<p>%s - %s %s</p>',$to,$domain_lookup,$femail);
+        $output .= sprintf('<p>%s - %s %s</p>', esc_html($to), esc_html($domain_lookup), esc_html($femail));
     }
 
     return $output.'<p>'.$original . ' combined: '.implode(', ',$combined).' <br>recipients '.implode(', ',$recipients).'</p>';
@@ -1396,4 +2119,13 @@ function rsvpmail_clear_allforwarders($blog_id) {
     delete_transient('allforwarders_'.$blog_id);
     if($blog_id != 1)
         switch_to_blog($blog_id);    
+}
+
+function rsvpmaker_reset_forwarder_cache() {
+    if(is_multisite() && !is_main_site())
+        switch_to_blog(1);
+   delete_transient('rsvpmaker_valid_mailing_lists');
+   delete_transient('all_flattened_forwarders');
+   if(is_multisite())
+       restore_current_blog();
 }

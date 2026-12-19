@@ -82,6 +82,13 @@ display: inline-block; margin: 0; margin-right: 5px; width: 50px;
 #rsvpform textarea {
 max-width: 90%;
 }
+.rsvp-input-line {
+    margin-left: 1.25em;
+}
+.rsvp-input-line input, .rsvp-input-line select {
+    display: inline-block;
+    width: 80%;
+}
 .guest-email-signup label {
     display: block;
     padding: 0;
@@ -90,6 +97,34 @@ max-width: 90%;
 }    
 #rsvpform label, .wp-block-rsvpmaker-formfield label, .wp-block-rsvpmaker-formselect label {
 display: block;
+}
+
+#rsvpform label,
+.wp-block-rsvpmaker-formfield label,
+.wp-block-rsvpmaker-formselect label,
+.wp-block-rsvpmaker-formtextarea label,
+.wp-block-rsvpmaker-formradio label,
+.wp-block-rsvpmaker-formnote label,
+.guest-email-signup label {
+    color: #111 !important;
+}
+
+#rsvpform,
+#rsvpform p,
+#rsvpform label,
+#rsvpform .rsvp-input-line,
+#rsvpform .wp-block-rsvpmaker-formfield,
+#rsvpform .wp-block-rsvpmaker-formselect,
+#rsvpform .wp-block-rsvpmaker-formtextarea,
+#rsvpform .wp-block-rsvpmaker-formradio,
+#rsvpform .wp-block-rsvpmaker-formnote,
+.wp-block-rsvpmaker-formfield,
+.wp-block-rsvpmaker-formselect,
+.wp-block-rsvpmaker-formtextarea,
+.wp-block-rsvpmaker-formradio,
+.wp-block-rsvpmaker-formnote,
+.guest-email-signup {
+    text-align: left !important;
 }
 
 .wp-block-rsvpmaker-formselect select {
@@ -129,6 +164,9 @@ max-width: 70%
 	overflow: hidden;
 	padding-right: 0;
 	padding-left: 2px;
+}
+#cpcalendar td.past {
+    background-color: #f5f5f5;
 }
 #jumpform input {
 	width: 100px;

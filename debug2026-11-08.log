@@ -1,0 +1,12 @@
+[08-Nov-2026 08:44:47 UTC] Automatic updates starting...
+[08-Nov-2026 08:44:47 UTC] Automatic updates complete.
+[08-Nov-2026 12:39:43 UTC] rsvpmailer_post_promo_cron function start
+[08-Nov-2026 12:39:46 UTC] rsvpmailer_post_promo_cron promo found id 26456 hash 3010966091
+[08-Nov-2026 16:07:10 UTC] WordPress database error Incorrect DATETIME value: 'DATE_ADD(NOW(),INTERVAL 1 WEEK)' for query SELECT DISTINCT ID, posts.ID as postID, events.*, date as datetime, date_format(date,'%M %e, %Y') as dateformatted,
+	a2.meta_key as slug, a2.meta_value as reminder_post_id
+	 FROM `wp_posts` posts
+	 JOIN `wp_rsvpmaker_event` events ON posts.ID =events.event
+	 JOIN `wp_postmeta` a2 ON posts.ID =a2.post_id AND a2.meta_key LIKE '_rsvp_reminder_msg_%'
+	 WHERE date > '2026-11-08 11:07:10' AND enddate < 'DATE_ADD(NOW(),INTERVAL 1 WEEK)' AND post_status='publish' ORDER BY date  made by do_action_ref_array('rsvp_daily_reminder_event'), WP_Hook->do_action, WP_Hook->apply_filters, rsvp_daily_reminder, rsvpmaker_reminders_nudge, rsvpmaker_week_reminders
+[08-Nov-2026 20:54:18 UTC] Automatic updates starting...
+[08-Nov-2026 20:54:18 UTC] Automatic updates complete.

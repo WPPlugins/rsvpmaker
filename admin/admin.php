@@ -51,6 +51,9 @@ function rsvpmaker_create_block_admin_block_init() {
 	register_block_type( __DIR__ . '/build/emailbody' );
 	register_block_type( __DIR__ . '/build/emailcontent' );
 	register_block_type( __DIR__ . '/build/countdown' );
+	register_block_type( __DIR__ . '/build/nomeeting' );
+	register_block_type( __DIR__ . '/build/qr' );
+	register_block_type( __DIR__ . '/build/agenda-item' );
 
 }
 
@@ -129,7 +132,7 @@ function rsvpmaker_react_admin_script() {
 		wp_localize_script('rsvpmaker_details', 'rsvpmaker_rest',rsvpmaker_rest_array());
 	}	
 
-	elseif( ((isset($_GET['action']) && ('edit' == $_GET['action'] && 'rsvpmaker_template' == $post->post_type )) || (strpos($_SERVER['REQUEST_URI'],'post-new.php') && isset($_GET['post_type']) && 'rsvpmaker_template' == $_GET['post_type'] ) ) )
+	elseif( ((isset($_GET['action'], $post->post_type) && ('edit' == $_GET['action'] && 'rsvpmaker_template' == $post->post_type )) || (strpos($_SERVER['REQUEST_URI'],'post-new.php') && isset($_GET['post_type']) && 'rsvpmaker_template' == $_GET['post_type'] ) ) )
 	{
 		wp_enqueue_style(
 			'rsvpmaker_meta', // Handle.
@@ -154,7 +157,7 @@ function rsvpmaker_react_admin_script() {
 		wp_enqueue_style(
 			'rsvpmaker_setup', // Handle.
 			plugins_url( 'rsvpmaker/admin/build/style-index.css'), // Block.build.js: We register the block here. Built with Webpack.
-			array('wp-components','wp-blocks','wp-element'), // Dependencies, defined above.
+			array('wp-components'), // Only valid style handles as dependencies.
 			time()
 		);
 		wp_enqueue_style(get_rsvpmaker_admin_script_handle('style'));
@@ -186,34 +189,62 @@ function rsvpmaker_frontend_admin () {
 		wp_localize_script('rsvpmaker_single_form', 'rsvpmaker_rest',rsvpmaker_rest_array());
 	}
 }
+
+function rsvpmaker_editor_iframe_localize() {
+	global $post;
+
+	if ( ! is_admin() ) {
+		return;
+	}
+
+	$post_type = isset( $post->post_type ) ? $post->post_type : '';
+	if ( isset( $_GET['post_type'] ) ) {
+		$post_type = $_GET['post_type'];
+	}
+
+	if ( 'rsvpemail' !== $post_type ) {
+		return;
+	}
+
+	$wp_post_id = empty( $post->ID ) ? 0 : (int) $post->ID;
+	$template = (int) get_option( 'rsvpmailer_default_block_template' );
+	if ( $template && ( 'rsvpemail' !== get_post_type( $template ) ) ) {
+		$template = 0;
+	}
+	if ( ! $template ) {
+		// Ensure a default template exists; this function will create one if needed.
+		get_rsvpmailer_default_block_template();
+		$template = (int) get_option( 'rsvpmailer_default_block_template' );
+		if ( $template && ( 'rsvpemail' !== get_post_type( $template ) ) ) {
+			$template = 0;
+		}
+	}
+	$edit_url = $template
+		? admin_url( 'post.php?action=edit&post=' . $template )
+		: admin_url( 'post-new.php?post_type=rsvpemail' );
+	$template_data = array(
+		'default'  => $template,
+		'edit_url' => $edit_url,
+		'more'     => admin_url( 'edit.php?post_type=rsvpemail&page=rsvpmaker_email_template' ),
+	);
+
+	wp_register_script( 'rsvpmaker-editor-iframe-localize', false, array(), get_rsvpversion(), true );
+	wp_enqueue_script( 'rsvpmaker-editor-iframe-localize' );
+	wp_localize_script( 'rsvpmaker-editor-iframe-localize', 'related_documents', rsvpmaker_get_related_documents( $wp_post_id, 'rsvpemail' ) );
+	wp_localize_script( 'rsvpmaker-editor-iframe-localize', 'rsvp_email_templates', $template_data );
+	wp_localize_script( 'rsvpmaker-editor-iframe-localize', 'rsvp_email_template', $template_data );
+}
+add_action( 'enqueue_block_assets', 'rsvpmaker_editor_iframe_localize' );
+
 function get_rsvpmaker_admin_script_handle ($type) {
 	return generate_block_asset_handle( 'rsvpmaker/admin', $type);
 }
 
 function rsvpmaker_react_admin() {
 	global $rsvp_options;
-	echo '<h1>RSVPMaker Settings</h1><div id="rsvpmaker-admin" form_id="'.intval($rsvp_options['rsvp_form']).'"></div>';
+	do_action('rsvpmaker_react_admin_top');
+	echo '<h1>RSVPMaker Settings</h1><div id="rsvpmaker-admin" form_id="'.intval($rsvp_options['rsvp_form']).'">Loading ...</div>';
 }
-
-function rsvpmaker_template_callback() {
-	?>
-	<div id="rsvpmaker-template-metabox">
-		Loading Create/Update from Template
-	</div>
-	<?php
-}
-
-add_action( 'add_meta_boxes', function() {
-	global $post;
-	//if('rsvpmaker-template' == $post->post_type)
-	add_meta_box(
-		'rsvpmaker-create-update',
-		'RSVPMaker Create/Update',
-		'rsvpmaker_template_callback',
-		'rsvpmaker_template',
-		'advanced'
-	);
-} );
 
 function get_rsvpmaker_rest() {
 	global $post, $rsvp_options, $current_user, $rsvpmaker_rest;
@@ -224,9 +255,6 @@ function get_rsvpmaker_rest() {
 	if(isset($_GET['post_type']))
 		$post_type = $_GET['post_type'];
 	$template_id = 0;
-	//if(is_admin() && !empty($post) && (($post_type == 'rsvpmaker') || ($post_type == 'rsvpmaker_template')) ) //&& ( (isset($_GET['action']) && $_GET['action'] == 'edit') || strpos($_SERVER['REQUEST_URI'],'post-new.php') ) )
-		//{
-
 		$projected_label = '';
 		$projected_url = '';
 		$template_label = '';
@@ -250,14 +278,14 @@ function get_rsvpmaker_rest() {
 
 		if($sked)
 		{
-			$projected_label = __('Create/update events from template','rsvpmaker');
+			$projected_label = esc_html__('Create/update events from template','rsvpmaker');
 			$projected_url = admin_url('edit.php?post_type=rsvpmaker&page=rsvpmaker_template_list&t='.$post_id);
 			$template_msg = rsvpmaker_sked_to_text($sked);
 		}
 		$template_id = (int) get_post_meta($post_id,'_meet_recur',true);
 		if($template_id && !$sked)
 		{
-		$template_label = __('Edit Template','rsvpmaker');
+		$template_label = esc_html__('Edit Template','rsvpmaker');
 		$template_url = admin_url('post.php?action=edit&post='.$template_id);
 		}
 
@@ -270,8 +298,7 @@ function get_rsvpmaker_rest() {
 	$duration = '';
 	if(empty($date))
 	{
-	//$date = rsvpmaker_date("Y-m-d H:i:s",rsvpmaker_strtotime('7 pm'));
-	$sked = rsvpmaker_get_template_sked($post_id);//get_post_meta($post_id,'_sked',true);
+	$sked = rsvpmaker_get_template_sked($post_id);
 	if(empty($sked))
 		$sked = array();
 	}
@@ -294,7 +321,7 @@ function get_rsvpmaker_rest() {
 	if($confirm->post_parent == 0)
 		$confirmation_type =__('Message is default from settings','rsvpmaker');
 	elseif($confirm->post_parent != $post_id)
-		$confirmation_type = __('Message inherited from template','rsvpmaker');
+		$confirmation_type = esc_html__('Message inherited from template','rsvpmaker');
 
 	$form_id = get_post_meta($post_id,'_rsvp_form',true);
 	if(empty($form_id))
@@ -324,9 +351,9 @@ function get_rsvpmaker_rest() {
 	$form_edit_post = (current_user_can('edit_post',$fpost->ID));
 	$form_edit_post = true;
 	if($fpost->post_parent == 0)
-		$form_type = __('Form is default from settings','rsvpmaker');//printf('<div id="editconfirmation"><a href="%s" target="_blank">Edit</a> (default from Settings)</div><div><a href="%s" target="_blank">Customize</a></div>',$edit,$customize);
+		$form_type = esc_html__('Form is default from settings','rsvpmaker');//printf('<div id="editconfirmation"><a href="%s" target="_blank">Edit</a> (default from Settings)</div><div><a href="%s" target="_blank">Customize</a></div>',$edit,$customize);
 	elseif($fpost->post_parent != $post_id)
-		$form_type = __('Form inherited from template','rsvpmaker');//printf('<div id="editconfirmation"><a href="%s" target="_blank">Edit</a> (default from Settings)</div><div><a href="%s" target="_blank">Customize</a></div>',$edit,$customize);
+		$form_type = esc_html__('Form inherited from template','rsvpmaker');//printf('<div id="editconfirmation"><a href="%s" target="_blank">Edit</a> (default from Settings)</div><div><a href="%s" target="_blank">Customize</a></div>',$edit,$customize);
 	$email_templates_array = get_rsvpmaker_email_template();
 	if($email_templates_array)
 	foreach($email_templates_array as $index => $template) {
@@ -381,14 +408,9 @@ function rsvpmaker_localize () {
 
 	if(isset($_GET['post_type']))
 	$post_type = $_GET['post_type'];
-wp_localize_script( 'rsvpmaker-admin-editor-script-2', 'rsvpmaker', array('post_type' => $post_type,'json_url', site_url('/wp-json/rsvpmaker/v1/')) );
-if($post_type == 'rsvpemail') {
-	wp_localize_script( 'rsvpmaker-admin-editor-script-2', 'related_documents', rsvpmaker_get_related_documents ($post->ID,'rsvpemail'));
-	$template = get_option('rsvpmailer_default_block_template');
-	wp_localize_script( 'rsvpmaker-admin-editor-script-2', 'rsvp_email_template', array('default' => $template,'edit_url' => admin_url('post.php?action=edit&post='.$template),'more'=>admin_url('edit.php?post_type=rsvpemail&page=rsvpmaker_email_template')));
-}
+wp_localize_script( 'rsvpmaker-admin-editor-script-2', 'rsvpmaker', array('post_type' => $post_type,'json_url' => rest_url('rsvpmaker/v1/')) );
 
-wp_localize_script( 'rsvpmaker_sidebar-js', 'rsvpmaker', array('post_type' => $post_type,'json_url', site_url('/wp-json/rsvpmaker/v1/')) );
+wp_localize_script( 'rsvpmaker_sidebar-js', 'rsvpmaker', array('post_type' => $post_type,'json_url' => rest_url('rsvpmaker/v1/')) );
 wp_localize_script( 'rsvpmaker_sidebar-js', 'rsvpmaker_rest', rsvpmaker_rest_array() );
 
 $rsvpmaker_rest = get_rsvpmaker_rest();

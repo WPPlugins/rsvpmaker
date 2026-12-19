@@ -7,8 +7,8 @@ License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 5.6
 Requires at least: 5.0
-Tested up to: 7.0
-Stable tag: 11.9
+Tested up to: 7.2
+Stable tag: 12.4.4
 
 Event and email marketing. Register guests and collect payment by PayPal or Stripe. Send invitations and newsletters.
 
@@ -131,59 +131,45 @@ For basic usage, you can also have a look at the [plugin homepage](http://www.rs
 
 == Changelog ==
 
-= 11.9 =
+= 12.4.4 =
 
-* Code cleanup
+* Security improvments. Retrieve form details when an RSVP is updated.
 
-= 11.8.2 =
+= 12.4.3 =
 
-* Revamped RSVPMaker Settings screen using the DataForm component
-* Highlighed RSVP Report on menu (yellow with a checkmark)
+* RSVP form submissions and updates can now be saved through a REST call without reloading the full page, while still displaying Stripe/PayPal prompts for paid events
 
-= 11.8 =
+= 12.4.2 =
 
-* Updated all blocks to the latest coding standards, as required in advance of WordPress 7.0
-* Added and enhanced block variations including RSVPMaker Upcoming with Cover Loop Blocks and RSVPMaker Next Event Loop Blocks. Variations on the Query Loop have been renamed with "Loop Blocks" for consistency.
+* Improved event update to template update lifecycle (and no event schedule exception) utilities
 
-= 11.7.6 =
+= 12.4.1 =
 
-* Fixing start/end time display on RSVP Events post listing
-* Fixing RSVP / Event Options links (change in core WordPress behavior)
+* Fix for email template update authentication issue reported by Faizan Khan
 
-= 11.7.4 =
+= 12.4.0 =
 
-* Fix for the guest list controls
+* Email unsubscribe function expanded to allow recipients to unsubscribe from a particular event type without necessarily unsubscribing from all email.
 
-= 11.7.3 =
+= 12.3.7 =
 
-* Changed scripts for adding and removing guests.
+* Timezone conversion update
+* Fixes to rsvp report
 
-= 11.7 =
+= 12.3.6 =
 
-* Fix glitch with get_events_by_template function
-* Updates to Cleanup RSVPMaker tool for removing duplicate entries
+* Removed old captcha function. ReCaptcha is still supported.
 
-= 11.6.8 =
+= 12.3.5 =
 
-* SQL hardening with $wpdb->prepare
+* Move inline Javascript to external files.
 
-= 11.6.4 =
+= 12.3.4 =
 
-* Integration with forthcoming Quick Playground plugin
-* Reduced use of inline Javascript
+* Prompt with option to update template and series of events when any event in the series is updated. Trying to make the relationship between events and event templates clearer.
+* Improved security, particularly escaping of output
 
-= 11.6.2 =
+= 12.3.1 =
 
-* Updated code for clearing cache, setting post type permalinks
+* Modified black admin bar at the top of the page to display template and related document links in the editor, as well as under Edit RSVP Event on the front end. Easier access to the improved Switch Template function.
 
-= 11.6 =
-
-* Fix for setting end date, multidate events
-
-= 11.5.8 =
-
-* Streamlined queries, logging functions (set WP_MEMORY_LIMIT and RSVPMAKER_DEBUG in wp-config.php for detailed output)
-
-= 11.5.6 =
-
-* Streamlined queries, new caching strategy

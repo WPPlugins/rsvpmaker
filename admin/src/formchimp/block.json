@@ -4,7 +4,10 @@
   "name": "rsvpmaker/formchimp",
 	"title": "RSVPField Mailing List Checkbox",
 	"icon": "forms",
-	"category": "rsvpmaker",
+	"category": "rsvpmaker-form",
+	"postTypes": [
+		"rsvpmaker_form"
+	],
 	"keywords": [
 		"RSVPMaker",
 		"Form",
@@ -24,5 +27,6 @@
 	"textdomain": "rsvpmaker",
 	"editorScript": "file:./index.js",
 	"editorStyle": "file:./index.css",
+	"render": "file:./render.php",
 	"style": "file:./style-index.css"
 }

@@ -1,12 +1,10 @@
-import {useState} from 'react';
+import {useState, lazy, Suspense} from 'react';
 const { subscribe } = wp.data;
 const { DateTimePicker } = wp.components;
 const { Panel, PanelBody, PanelRow } = wp.components;
-import DateOrTemplate from './DateOrTemplate.js';
-import { QueryClient, QueryClientProvider } from "react-query";
-const queryClient = new QueryClient();
 import { useSelect } from '@wordpress/data';
-import TemplateProjected from './TemplateProjected.js';
+
+const DateOrTemplate = lazy(() => import('./DateOrTemplate.js'));
 
 function getRsvpmakerRestSettings() {
 	const fromStore = wp?.data?.select?.('rsvpmaker')?.getSettings?.();
@@ -37,16 +35,17 @@ const rsvpdates = Array();
 var post_id = wp.data.select( 'core/editor' ).getEditedPostAttribute( 'id' );
 const rsvpmaker_rest = getRsvpmakerRestSettings();
 	return (
-		el(
-			wp.editPost.PluginPostStatusInfo,
-			{},
+		<Suspense fallback={<p><em>Loading RSVPMaker tools ...</em></p>}>
+			<DateOrTemplate rsvpmaker_rest={rsvpmaker_rest} onlySetup={true} />
+			{el(
+				wp.editor.PluginDocumentSettingPanel,
+				{ title: __('RSVPMaker', 'rsvpmaker'), className: 'rsvpmaker-document-panel', initialOpen: true },
 <div>
-<QueryClientProvider client={queryClient}>
-<DateOrTemplate rsvpmaker_rest={rsvpmaker_rest} />
+<DateOrTemplate rsvpmaker_rest={rsvpmaker_rest} skipSetup={true} />
 {rsvpmaker_rest.bottom_message}
-</QueryClientProvider>
 </div>
-		)
+			)}
+		</Suspense>
 	);
 }
 
@@ -90,7 +89,20 @@ console.log('initRsvpSidebarNotices rsvpmaker_rest now',rsvpmaker_rest);
 if(rsvpmaker_rest.post_type == 'rsvpmaker_template' || rsvpmaker_rest.post_type == 'rsvpmaker') {
 wp.plugins.registerPlugin( 'rsvpmaker-sidebar-plugin', {
 	render: RSVPMakerSidebarPlugin,
-} );	
+} );
+// PluginDocumentSettingPanel ignores `initialOpen` once the user has a stored panel preference.
+// The panel is controlled entirely by the core/edit-post store, so we force it open explicitly.
+// We run twice: once synchronously (handles stored-closed preference) and once after React's
+// first render via requestAnimationFrame (handles the case where the initial store state hasn't
+// settled yet when the synchronous check runs).
+const panelId = 'rsvpmaker-sidebar-plugin/rsvpmaker-document-panel';
+const ensureRsvpPanelOpen = () => {
+	if ( ! wp.data.select( 'core/edit-post' )?.isEditorPanelOpened?.( panelId ) ) {
+		wp.data.dispatch( 'core/edit-post' ).toggleEditorPanelOpened( panelId );
+	}
+};
+ensureRsvpPanelOpen();
+requestAnimationFrame( ensureRsvpPanelOpen );
 }
 
 console.log('post type check',rsvpmaker_rest.post_type);
@@ -164,7 +176,7 @@ wp.data.dispatch('core/notices').createNotice(
 
 }
 
-var PluginPostPublishPanel = wp.editPost.PluginPostPublishPanel;
+var PluginPostPublishPanel = wp.editor.PluginPostPublishPanel;
 
 function RSVPPluginPostPublishPanel() {
     return el(
@@ -184,7 +196,7 @@ wp.plugins.registerPlugin( 'rsvpmaker-sidebar-postpublish', {
 if(rsvpmaker_rest.template_url != '') {
 	wp.data.dispatch('core/notices').createNotice(
 		'info', // Can be one of: success, info, warning, error.
-			__('You are editing one event in a series defined by a template. To make changes you can apply to the whole series of events, switch to editing the template.'), // Text string to display.
+			__('You are editing one event in a series defined by a template. To make changes you can apply to the whole series of events, switch to editing the template. You can also update the template based on your changes to this event.'), // Text string to display.
 			{
 				id: 'rsvptemplateedit', //assigning an ID prevents the notice from being added repeatedly
 				isDismissible: true, // Whether the user can dismiss the notice.
@@ -194,9 +206,32 @@ if(rsvpmaker_rest.template_url != '') {
 						url: rsvpmaker_rest.template_url,
 						label: rsvpmaker_rest.template_label,
 					},
+					...(rsvpmaker_rest.override_template_url && rsvpmaker_rest.override_template_url != '' ? [{
+						url: rsvpmaker_rest.override_template_url,
+						label: __('Copy to template and related events'),
+					}] : []),
 				]
 			}
 	);
+}
+
+if(rsvpmaker_rest.projected_url && rsvpmaker_rest.projected_url != '') {
+	console.log('rsvpmaker_rest.projected_url:', rsvpmaker_rest.projected_url);
+	wp.data.dispatch('core/notices').createNotice(
+		'info', // Can be one of: success, info, warning, error.
+		__('You are editing a template used to create or update rsvpmaker events.'), // Text string to display.
+		{
+			id: 'projectedprompt', //assigning an ID prevents the notice from being added repeatedly
+			isDismissible: true, // Whether the user can dismiss the notice.
+			// Any actions the user can perform.
+			actions: [
+				{
+					url: rsvpmaker_rest.projected_url,
+					label: rsvpmaker_rest.projected_label,
+				},
+			]
+		}
+	);	
 }
 
 const isEditorSidebarOpened = wp.data.select( 'core/edit-post' ).isEditorSidebarOpened();
@@ -223,6 +258,13 @@ if(rsvpmaker_rest.post_type == 'rsvpmaker_template') {
 		wasPreviewingPost = isPreviewingPost;
 
 		if ( shouldTriggerTemplateNotice ) {
+	const currentPostId = wp.data.select( 'core/editor' ).getCurrentPostId();
+	const projectedUrl = (rsvpmaker_rest.projected_url && rsvpmaker_rest.projected_url != '')
+		? rsvpmaker_rest.projected_url
+		: ((rsvpmaker_rest.admin_url && currentPostId) ? `${rsvpmaker_rest.admin_url}edit.php?post_type=rsvpmaker&page=rsvpmaker_template_list&t=${currentPostId}` : '');
+	if(!projectedUrl) {
+		return;
+	}
 
 	wp.data.dispatch('core/notices').createNotice(
 	'success', // Can be one of: success, info, warning, error.
@@ -233,12 +275,13 @@ if(rsvpmaker_rest.post_type == 'rsvpmaker_template') {
 		// Any actions the user can perform.
 		actions: [
 			{
-				url: rsvpmaker_rest.projected_url,
+				url: projectedUrl,
 				label: __('Go to Create/Update screen'),
 			}
 		]
 	}
 );
+wp.data.dispatch('core/notices').removeNotice('projectedprompt');
 wp.data.dispatch('core/notices').createNotice(
 	'success', // Can be one of: success, info, warning, error.
 	__('Create/Update events based on template'), // Text string to display.
@@ -249,7 +292,7 @@ wp.data.dispatch('core/notices').createNotice(
 		type: 'snackbar',
 		actions: [
 			{
-				url: rsvpmaker_rest.projected_url,
+				url: projectedUrl,
 				label: __('Go to Create/Update screen'),
 			}
 		]
@@ -258,21 +301,74 @@ wp.data.dispatch('core/notices').createNotice(
 		}
 } );
 }
+if(rsvpmaker_rest.post_type == 'rsvpmaker') {
+	if(rsvpmaker_rest.override_template_url && rsvpmaker_rest.override_template_url != '') {
+		let wasSavingPost = wp.data.select( 'core/editor' ).isSavingPost();
+		let wasAutosavingPost = wp.data.select( 'core/editor' ).isAutosavingPost();
+		let wasPreviewingPost = wp.data.select( 'core/editor' ).isPreviewingPost();
+		// determine whether to show notice
+		subscribe( () => {
+			const isSavingPost = wp.data.select( 'core/editor' ).isSavingPost();
+			const isAutosavingPost = wp.data.select( 'core/editor' ).isAutosavingPost();
+			const isPreviewingPost = wp.data.select( 'core/editor' ).isPreviewingPost();
+			const shouldTriggerTemplateOverrideNotice = (
+					( wasSavingPost && ! isSavingPost && ! wasAutosavingPost ) ||
+					( wasAutosavingPost && wasPreviewingPost && ! isPreviewingPost )
+			);
+
+			// Save current state for next inspection.
+			wasSavingPost = isSavingPost;
+			wasAutosavingPost = isAutosavingPost;
+			wasPreviewingPost = isPreviewingPost;
+
+			if ( shouldTriggerTemplateOverrideNotice ) {
+		const permalink = wp.data.select( 'core/editor' ).getPermalink();
+		wp.data.dispatch('core/notices').createNotice(
+			'success', // Can be one of: success, info, warning, error.
+			__('Event updated.'), // Text string to display.
+			{
+				id: 'rsvptemplateviewupdated', // assigning an ID prevents the notice from being added repeatedly
+				isDismissible: true, // Whether the user can dismiss the notice.
+				type: 'snackbar',
+				actions: [
+					{
+						url: permalink,
+						label: __('View updated event'),
+					}
+				]
+			}
+		);
+		wp.data.dispatch('core/notices').createNotice(
+			'success', // Can be one of: success, info, warning, error.
+			__('Option: make your changes to this event the new standard.'), // Text string to display.
+			{
+				id: 'rsvptemplateovernide', // assigning an ID prevents the notice from being added repeatedly
+				isDismissible: true, // Whether the user can dismiss the notice.
+				type: 'snackbar',
+				actions: [
+					{
+						url: rsvpmaker_rest.override_template_url,
+						label: __('Copy to template'),
+					}
+				]
+			}
+		);
+			}
+	} );
+	}
+}
 
 }
 
 const RSVPEmailSidebarPlugin = function() {
 	const rsvpmaker_rest = getRsvpmakerRestSettings();
 	return	el(
-			wp.editPost.PluginPostStatusInfo,
+			wp.editor.PluginPostStatusInfo,
 			{},
 <div><h3>{__('Email Editor','rsvpmaker')}</h3><p>{__('Use the WordPress editor to compose the body of your message, with the post title as your subject line. View post will display your content in an email template, with a user interface for addressing options.','rsvpmaker')}</p>
 <p><a href="https://rsvpmaker.com/knowledge-base/using-rsvp-mailer/" target="_blank">Documentation</a></p>
 <p><strong>Design Options</strong></p>
-{rsvpmaker_rest.post_id == rsvpmaker_rest.default_email_template && <p>You are editing the default email template</p>}
-{rsvpmaker_rest.post_id != rsvpmaker_rest.default_email_template && <p>To change the styling of messages or add branding, <a href={rsvpmaker_rest.default_email_template}>edit the default template</a>.</p>}
-<p>Visit the <a href={rsvpmaker_rest.email_design_screen}>Email Design Templates screen</a> to create alternate templates or customize the email CSS.</p>
-
+<p>Visit the <a href={rsvpmaker_rest.email_design_screen}>Email Design Templates screen</a> to edit the default template for newsletters, the transactional template for notifications and confirmation messages, and customize the email CSS.</p>
 </div>
 );
 }

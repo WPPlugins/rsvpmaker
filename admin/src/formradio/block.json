@@ -4,7 +4,10 @@
   "name": "rsvpmaker/formradio",
 	"title": "RSVPField Radio Buttons",
 	"icon": "forms",
-	"category": "rsvpmaker",
+	"category": "rsvpmaker-form",
+	"postTypes": [
+		"rsvpmaker_form"
+	],
 	"keywords": [
 		"RSVPMaker",
 		"Form",
@@ -14,6 +17,10 @@
 		"label": {
 			"type": "string",
 			"default": "Label"
+		},
+		"fieldnote": {
+			"type": "string",
+			"default": ""
 		},
 		"slug": {
 			"type": "string",
@@ -25,7 +32,7 @@
 		},
 		"choicearray": {
             "type": "array",
-            "default": ["a","b"]
+            "default": ["Yes","No"]
         },
 		"defaultToFirst": {
 			"type": "boolean",

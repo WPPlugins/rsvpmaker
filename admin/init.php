@@ -6,16 +6,116 @@ function rsvpmaker_check_string($value) {
 }
 
 function rsvpmaker_block_category( $categories, $post ) {
-	return array_merge(
-		$categories,
-		array(
-			array(
-				'slug' => 'rsvpmaker',
-				'title' => __( 'RSVPMaker', 'rsvpmaker' ),
-			),
-		)
+	$post_type = '';
+	if ( ! empty( $post->post_type ) ) {
+		$post_type = $post->post_type;
+	} elseif ( ! empty( $post->post->post_type ) ) {
+		$post_type = $post->post->post_type;
+	}
+
+	$custom_categories = array();
+	if ( 'rsvpmaker_form' === $post_type ) {
+		$custom_categories[] = array(
+			'slug'  => 'rsvpmaker-form',
+			'title' => esc_html__( 'RSVPMaker Form Fields', 'rsvpmaker' ),
+		);
+	}
+
+	$custom_categories[] = array(
+		'slug'  => 'rsvpmaker',
+		'title' => esc_html__( 'RSVPMaker', 'rsvpmaker' ),
 	);
+
+	return array_merge( $custom_categories, $categories );
 }
+
+function rsvpmaker_limit_form_blocks_to_forms( $allowed_block_types, $editor_context ) {
+	$form_only_blocks = array(
+		'rsvpmaker/formchimp',
+		'rsvpmaker/formfield',
+		'rsvpmaker/guests',
+		'rsvpmaker/formnote',
+		'rsvpmaker/formradio',
+		'rsvpmaker/formselect',
+		'rsvpmaker/formtextarea',
+	);
+
+	$core_form_document_blocks = array(
+		'core/paragraph',
+		'core/heading',
+		'core/image',
+		'core/list',
+		'core/separator',
+		'core/spacer',
+		'core/group',
+		'core/columns',
+		'core/column',
+		'core/buttons',
+		'core/button',
+		'core/row',
+	);
+
+	$form_document_allowed_blocks = array_merge( $form_only_blocks, $core_form_document_blocks );
+
+	$email_only_blocks = array(
+		'rsvpmaker/emailcontent',
+		'rsvpmaker/emailbody',
+	);
+
+	$post_type = '';
+	if ( ! empty( $editor_context->post ) && ! empty( $editor_context->post->post_type ) ) {
+		$post_type = $editor_context->post->post_type;
+	} elseif ( ! empty( $editor_context->post_type ) ) {
+		$post_type = $editor_context->post_type;
+	}
+
+	// Avoid narrowing to server-registered blocks in email editing; third-party JS-only
+	// blocks can otherwise appear as unsupported even when their plugin is active.
+	if ( 'rsvpemail' === $post_type ) {
+		return $allowed_block_types;
+	}
+
+	$blocks_to_hide = array();
+	if ( 'rsvpmaker_form' !== $post_type ) {
+		$blocks_to_hide = array_merge( $blocks_to_hide, $form_only_blocks );
+	}
+	if ( 'rsvpemail' !== $post_type ) {
+		$blocks_to_hide = array_merge( $blocks_to_hide, $email_only_blocks );
+	}
+
+	if ( 'rsvpmaker_form' === $post_type ) {
+		$registered = WP_Block_Type_Registry::get_instance()->get_all_registered();
+		$registered_keys = array_keys( $registered );
+		$available_for_forms = array_values( array_intersect( $form_document_allowed_blocks, $registered_keys ) );
+
+		if ( true === $allowed_block_types ) {
+			return $available_for_forms;
+		}
+
+		if ( is_array( $allowed_block_types ) ) {
+			return array_values( array_intersect( $allowed_block_types, $available_for_forms ) );
+		}
+
+		return $available_for_forms;
+	}
+
+	if ( empty( $blocks_to_hide ) ) {
+		return $allowed_block_types;
+	}
+
+	if ( true === $allowed_block_types ) {
+		$registered = WP_Block_Type_Registry::get_instance()->get_all_registered();
+		return array_values( array_diff( array_keys( $registered ), $blocks_to_hide ) );
+	}
+
+	if ( is_array( $allowed_block_types ) ) {
+		return array_values( array_diff( $allowed_block_types, $blocks_to_hide ) );
+	}
+
+	return $allowed_block_types;
+}
+
+add_filter( 'allowed_block_types_all', 'rsvpmaker_limit_form_blocks_to_forms', 20, 2 );
 
 add_action( 'init', function(){
 global $rsvp_options;
@@ -140,7 +240,7 @@ register_meta( 'post', '_rsvp_currency', $args );
 				return current_user_can('edit_posts');
 			}
 	);
-	$rsvpmaker_bool = array('rsvp_on','add_timezone','convert_timezone','calendar_icons','rsvp_end_display','rsvp_rsvpmaker_send_confirmation_email','rsvp_confirmation_after_payment','rsvp_confirmation_after_payment','rsvp_confirmation_include_event','rsvp_count','rsvp_yesno','rsvp_captcha','rsvp_login_required','rsvp_form_show_date','show_rsvpmaker_options');
+	$rsvpmaker_bool = array('rsvp_on','add_timezone','convert_timezone','calendar_icons','rsvp_end_display','rsvp_rsvpmaker_send_confirmation_email','rsvp_confirmation_after_payment','rsvp_confirmation_after_payment','rsvp_confirmation_include_event','rsvp_count','rsvp_yesno','rsvp_login_required','rsvp_form_show_date');
 
 	foreach($rsvpmaker_bool as $field) {
 		$args['default'] = !empty($rsvp_options[$field]);
@@ -167,7 +267,7 @@ register_meta( 'post', '_rsvp_currency', $args );
 			return current_user_can('edit_posts');
 		}
 	);
-	$template_fields = array('_sked_Varies','_sked_First','_sked_Second','_sked_Third','_sked_Fourth','_sked_Last','_sked_Every','_sked_Sunday','_sked_Monday','_sked_Tuesday','_sked_Wednesday','_sked_Thursday','_sked_Friday','_sked_Saturday');
+	$template_fields = array('_sked_Varies','_sked_First','_sked_Second','_sked_Third','_sked_Fourth','_sked_Last','_sked_Every','_sked_Even','_sked_Odd','_sked_Sunday','_sked_Monday','_sked_Tuesday','_sked_Wednesday','_sked_Thursday','_sked_Friday','_sked_Saturday');
 	foreach($template_fields as $field)
 		register_meta( 'post', $field, $args );	
 	register_meta( 'post', 'rsvpautorenew', $args );
@@ -183,10 +283,7 @@ $morelink = (empty($atts['morelink'])) ? '' : $atts['morelink'];
 $slug = rand(0,1000000);
 ob_start();
 ?>
-	<div id="rsvpjsonwidget-<?php echo esc_attr($slug); ?>">Loading ...</div>
-<script>
-var jsonwidget<?php echo esc_attr($slug); ?> = new RSVPJsonWidget('rsvpjsonwidget-<?php echo esc_attr($slug); ?>','<?php echo esc_attr($url); ?>',<?php echo esc_attr($limit); ?>,'<?php echo esc_attr($morelink); ?>');
-</script>
+	<div id="rsvpjsonwidget-<?php echo esc_attr($slug); ?>" class="rsvpmaker-json-widget" data-rsvpjson-url="<?php echo esc_url( $url ); ?>" data-rsvpjson-limit="<?php echo esc_attr( $limit ); ?>" data-rsvpjson-morelink="<?php echo esc_url( $morelink ); ?>">Loading ...</div>
 <?php
 return ob_get_clean();
 }
@@ -259,4 +356,3 @@ function rsvpmaker_limited_time ($atts, $content) {
 
 return $content.$debug;
 }
-

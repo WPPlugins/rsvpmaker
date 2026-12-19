@@ -1,7 +1,9 @@
 import { InspectorControls } from '@wordpress/block-editor';
 import { PanelBody } from '@wordpress/components';
 import { addFilter } from '@wordpress/hooks';
+import { useEffect } from '@wordpress/element';
 import {RSVPEventOrder} from './event-order';
+import {RSVPExpireAfterEnd} from './expire-after-end';
 import RSVPControls from './rsvpslot';
 import {RSVPTaxonomyControls} from './taxonomy-controls';
 import RSVPQuery from './query-parameters.js'
@@ -12,12 +14,14 @@ const RSVP_VARIATION_NAME = 'rsvpmaker/rsvpmaker-loop';
 
 wp.blocks.registerBlockVariation( 'core/query', {
     name: RSVP_VARIATION_NAME,
-    title: 'RSVPMaker Upcoming Loop Blocks',
+    title: 'RSVPMaker Upcoming Query Loop',
 	category: "rsvpmaker",
 	keywords: [
 		 "RSVPMaker", 
 		 "Events", 
-		 "Calendar"
+		 "Calendar",
+		 "Query",
+		 "Loop"
 	],
     description: 'Sets up the WordPress Query Loop with RSVPMaker template',
     isActive: ( { namespace, query } ) => {
@@ -60,6 +64,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
 </svg>,
     attributes: {
         namespace: RSVP_VARIATION_NAME,
+		rsvp_only: false,
         query: {
             perPage: 20,
             pages: 0,
@@ -73,6 +78,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
             inherit: false,
 			eventOrder: 'future',
 			excludeType: 0,
+			rsvp_only: false,
         },
     },
 	allowedControls: [ 'inherit', 'taxQuery', 'search', 'sticky', 'author' ],
@@ -80,7 +86,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
 		[
 			'core/post-template',
 			{"layout":{"type":"grid","columnCount":2}},
-			[ [ 'core/post-title',  {"isLink":true}  ], [ 'core/post-featured-image' ], ['rsvpmaker/loop-blocks'] ],
+			[ [ 'core/post-title',  {"isLink":true}  ], [ 'core/post-featured-image' ], ['rsvpmaker/rsvpdateblock'], ['rsvpmaker/excerpt'], ['core/read-more',{"content":"Read More","style":{"spacing":{"padding":{"bottom":"var:preset|spacing|10"}}}} ], ['rsvpmaker/button'] ],
 		],
 		[ 'core/query-pagination' ],
 		[ 'core/query-no-results', {}, [['core/paragraph', {"content": "No events found."}] ]],
@@ -93,12 +99,14 @@ const EVENT_VARIATION_NAME = 'rsvpmaker/loop-event';
 
 wp.blocks.registerBlockVariation( 'core/query', {
     name: EVENT_VARIATION_NAME,
-    title: 'RSVPMaker Next Event Loop Blocks',
+    title: 'RSVPMaker Next Event Query Loop',
 	category: "rsvpmaker",
 	keywords: [
 		 "RSVPMaker", 
 		 "Events", 
-		 "Calendar"
+		 "Calendar",
+		 "Query",
+		 "Loop"
 	],
     description: 'Sets up the WordPress Query Loop with RSVPMaker template',
     isActive: ( { namespace, query } ) => {
@@ -141,6 +149,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
 </svg>,
     attributes: {
         namespace: EVENT_VARIATION_NAME,
+		rsvp_only: false,
         query: {
             perPage: 1,
             pages: 0,
@@ -154,6 +163,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
             inherit: false,
 			eventOrder: 'future',
 			excludeType: 0,
+			rsvp_only: false,
         },
     },
 	allowedControls: [ 'inherit', 'taxQuery', 'search', 'sticky', 'author' ],
@@ -161,7 +171,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
 		[
 			'core/post-template',
 			{"layout":{"type":"grid","columnCount":1}},
-			[ [ 'core/post-title',  {"isLink":true}  ], [ 'core/post-featured-image' ], ['rsvpmaker/loop-blocks'] ],
+			[ [ 'core/post-title',  {"isLink":true}  ], [ 'core/post-featured-image' ], ['rsvpmaker/rsvpdateblock'], ['rsvpmaker/excerpt'], ['core/read-more',{"content":"Read More","style":{"spacing":{"padding":{"bottom":"var:preset|spacing|10"}}}} ], ['rsvpmaker/button'] ],
 		],
 	],
     scope: [ 'inserter','transform' ],
@@ -172,13 +182,15 @@ const CALENDAR_VARIATION_NAME = 'rsvpmaker/loop-plus-calendar';
 
 wp.blocks.registerBlockVariation( 'core/query', {
     name: CALENDAR_VARIATION_NAME,
-    title: 'RSVPMaker Upcoming + Calendar Loop Blocks',
+	title: 'RSVPMaker Upcoming + Calendar Query Loop',
 	category: "rsvpmaker",
     description: 'Sets up the WordPress Query Loop with RSVPMaker template, plus a calendar up top',
 	keywords: [
 		 "RSVPMaker", 
 		 "Events", 
-		 "Calendar"
+		 "Calendar",
+		 "Query",
+		 "Loop"
 	],
     isActive: ( { namespace, query } ) => {
         return (
@@ -220,6 +232,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
 </svg>,
     attributes: {
         namespace: CALENDAR_VARIATION_NAME,
+		rsvp_only: false,
         query: {
             perPage: 20,
             pages: 0,
@@ -232,6 +245,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
             sticky: '',
             inherit: false,
 			eventOrder: 'future',
+			rsvp_only: false,
 			excludeType: 0,
         },
     },
@@ -241,7 +255,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
 		[
 			'core/post-template',
 			{"layout":{"type":"grid","columnCount":2}},
-			[ [ 'core/post-title',  {"isLink":true}  ], [ 'core/post-featured-image' ], ['rsvpmaker/loop-blocks'] ],
+			[ [ 'core/post-title',  {"isLink":true}  ], [ 'core/post-featured-image' ], ['rsvpmaker/rsvpdateblock'], ['rsvpmaker/excerpt'], ['core/read-more',{"content":"Read More","style":{"spacing":{"padding":{"bottom":"var:preset|spacing|10"}}}} ], ['rsvpmaker/button'] ],
 		],
 		[ 'core/query-pagination' ],
 		[ 'core/query-no-results', {}, [ ['core/paragraph', {"content": "No events found."}] ] ],
@@ -255,13 +269,15 @@ const RSVPCOVER_VARIATION_NAME = 'rsvpmaker/loop-cover';
 
 wp.blocks.registerBlockVariation( 'core/query', {
     name: RSVPCOVER_VARIATION_NAME,
-    title: 'RSVPMaker Upcoming with Cover Loop Blocks',
+    title: 'RSVPMaker Upcoming + Cover Query Loop',
     description: 'Sets up the WordPress Query Loop with RSVPMaker template with the post title embedded in a cover block',
 	category: "rsvpmaker",
 	keywords: [
 		 "RSVPMaker", 
 		 "Events", 
-		 "Calendar"
+		 "Calendar",
+		 "Query",
+		 "Loop"
 	],
     isActive: ( { namespace, query } ) => {
         return (
@@ -303,6 +319,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
 </svg>,
     attributes: {
         namespace: RSVPCOVER_VARIATION_NAME,
+		rsvp_only: false,
         query: {
             p: 0,
             perPage: 20,
@@ -316,6 +333,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
             sticky: '',
             inherit: false,
 			eventOrder: 'future',
+			rsvp_only: false,
 			excludeType: 0,
         },
     },
@@ -324,7 +342,7 @@ wp.blocks.registerBlockVariation( 'core/query', {
 		[
 			'core/post-template',
 			{"layout":{"type":"grid","columnCount":1}},
-			[ [ 'core/cover', {"useFeaturedImage":true,"dimRatio":50,"overlayColor":"contrast","isUserOverlayColor":true,"isDark":false}, [['core/post-title',  {"textAlign":"center","isLink":true,"style": {"elements":{"link":{"color":{"text":"#ffffff"}}}},"textColor":"#ffffff"}]] ], ['rsvpmaker/loop-blocks'] ],
+			[ [ 'core/cover', {"useFeaturedImage":true,"dimRatio":50,"overlayColor":"contrast","isUserOverlayColor":true,"isDark":false}, [['core/post-title',  {"textAlign":"center","isLink":true,"style": {"elements":{"link":{"color":{"text":"#ffffff"}}}},"textColor":"#ffffff"}]] ], ['rsvpmaker/rsvpdateblock'], ['rsvpmaker/excerpt'], ['core/read-more',{"content":"Read More","style":{"spacing":{"padding":{"bottom":"var:preset|spacing|10"}}}} ], ['rsvpmaker/button'] ],
 		],
 		[ 'core/query-pagination' ],
 		[ 'core/query-no-results', {}, [ ['core/paragraph', {"content": "No events found."}] ] ],
@@ -337,7 +355,24 @@ wp.blocks.registerBlockVariation( 'core/query', {
 export const withRSVPQueryControls = ( BlockEdit ) => ( props ) => {
     if ( isRSVPVariation( props ) ) {
  		// If the inherit prop is false, add all the controls.
-		const { attributes } = props;
+		const { attributes, setAttributes } = props;
+		const query = attributes.query || {};
+
+		// Keep top-level and query-level rsvp_only aligned for stable editor preview re-renders.
+		useEffect(() => {
+			const topLevel = attributes.rsvp_only;
+			const queryLevel = query.rsvp_only;
+
+			if ( typeof topLevel === 'boolean' && queryLevel !== topLevel ) {
+				setAttributes( { query: { ...query, rsvp_only: topLevel } } );
+				return;
+			}
+
+			if ( typeof queryLevel === 'boolean' && topLevel !== queryLevel ) {
+				setAttributes( { rsvp_only: queryLevel } );
+			}
+		}, [ attributes.rsvp_only, query.rsvp_only ]);
+
 		if ( attributes.query.inherit === false ) {
 			return (
 				<>
@@ -349,8 +384,7 @@ export const withRSVPQueryControls = ( BlockEdit ) => ( props ) => {
 								'rsvpmaker'
 							) }
 						>
-						<RSVPEventOrder {...props} />
-						<RSVPTaxonomyControls {...props} />
+						<RSVPEventOrder {...props} />					<RSVPExpireAfterEnd {...props} />						<RSVPTaxonomyControls {...props} />
 						<RSVPQuery {...props} />
                         <RSVPControls.Slot fillProps={ { ...props } } />
 						<p><em>To change between 2 columns and 1 columns, click on the layout or use the Document Outline to select the Post Template. A Columns control will be displayed in the sidebar.</em></p>

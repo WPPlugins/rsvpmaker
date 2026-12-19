@@ -21,22 +21,21 @@ add_action('admin_init', 'rsvpmaker_template_checkbox_post' );
 
 add_action('admin_init', 'rsvpmaker_add_one' );
 add_action('admin_init', 'rsvpmaker_editors' );
-add_action('admin_init', 'add_rsvpemail_caps' );
+//add_action('admin_init', 'add_rsvpemail_caps' );
 add_action('admin_init', 'rsvp_csv' );
 add_action('admin_init', 'rsvpmaker_additional_editors_setup' );
 add_action('admin_init', 'rsvpmaker_cpevent_activate' );
 
-//add_action('admin_init', 'rsvpmaker_setup_post' );
-add_action('admin_init', 'add_rsvpemail_caps' );
+//add_action('admin_init', 'add_rsvpemail_caps' );
 add_action('admin_init', 'rsvpmaker_customize_document' );
 
-//add_action( 'admin_menu', 'rsvpmaker_my_events_menu' );
-//add_action( 'admin_menu', 'my_rsvpemails_menu' );
-//todo checkthis?
-//add_action( 'admin_menu', 'my_rsvpemail_menu' );
+add_action( 'admin_menu', 'my_rsvpemail_menu' );
 add_action( 'admin_menu', 'rsvpmaker_admin_menu' );
+add_action( 'admin_menu', 'rsvpmaker_register_settings_page' );
 
 add_action( 'admin_notices', 'rsvpmaker_admin_notice' );
+add_action('admin_notices', 'rsvpmaker_admin_notice_rsvpmaker_events');
+add_action('wp_ajax_rsvpmaker_dismiss_notice', 'rsvpmaker_dismiss_admin_event_notice');
 
 add_action( 'current_screen', 'rsvp_print', 999 );
 add_action( 'export_wp', 'export_rsvpmaker' );
@@ -75,6 +74,8 @@ if(('rsvpmaker' == $post_after->post_type)) {
 
 },10,3);
 
+add_action('wp_update_site;', 'rsvpmaker_reset_forwarder_cache' );
+add_action('wp_initialize_site', 'rsvpmaker_reset_forwarder_cache' );
 add_action( 'user_register', 'RSVPMaker_register_chimpmail' );
 add_action('wp', 'clear_rsvp_cookies' );
 add_action('wp', 'rsvp_reminder_activation' );
@@ -92,7 +93,6 @@ function rsvpmaker_rewrite_flush() {
 	$ok = rsvpmaker_rewrite_check();
 	if(!$ok) {
 		flush_rewrite_rules();
-		error_log('rsvpmaker flush_rewrite_rules()');
 	}
 }
 
@@ -109,7 +109,6 @@ if ( isset( $rsvp_options['dashboard'] ) && ! empty( $rsvp_options['dashboard'] 
 	add_action( 'wp_dashboard_setup', 'rsvpmaker_add_dashboard_widgets' );
 }
 
-add_action( 'wp_ajax_rsvpmaker_date', 'ajax_rsvpmaker_date_handler' );
 add_action( 'wp_ajax_rsvpmaker_meta', 'ajax_rsvpmaker_meta_handler' );
 add_action( 'wp_ajax_rsvpmaker_dateformat', 'ajax_rsvpmaker_dateformat_handler' );
 add_action( 'wp_ajax_rsvpmaker_dismissed_notice_handler', 'rsvpmaker_rest_notice_handler' );
@@ -120,6 +119,8 @@ add_action('init', 'rsvpmaker_submission_post' );
 add_action( 'quick_edit_custom_box', 'rsvpmaker_quick_edit_fields', 10, 2 );
 add_action( 'manage_posts_custom_column', 'rsvpmaker_custom_column', 99, 2 );
 add_action( 'manage_posts_custom_column', 'rsvpmaker_template_custom_column', 99, 2 );
+add_filter( 'bulk_actions-edit-rsvpmaker', 'rsvpmaker_add_switch_template_bulk_action' );
+add_filter( 'handle_bulk_actions-edit-rsvpmaker', 'rsvpmaker_handle_switch_template_bulk_action', 10, 3 );
 
 add_action('export_wp','rsvpmaker_export_wp');
 add_action('import_end','rsvpmaker_import_end');
@@ -134,6 +135,22 @@ function rsvpmaker_init_router() {
 	add_rsvpmaker_roles();
 	rsvpmaker_create_post_type();
 	create_rsvpemail_post_type();
+	$is_rest_rsvp_submit = false;
+	if ( isset( $_POST['rsvpmaker_rest_submit'] ) && $_POST['rsvpmaker_rest_submit'] ) {
+		$is_rest_rsvp_submit = true;
+	} elseif ( ! empty( $_SERVER['REQUEST_URI'] ) ) {
+		$request_uri = sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) );
+		$is_rest_rsvp_submit = ( strpos( $request_uri, '/wp-json/rsvpmaker/v1/rsvp_submit' ) !== false ) || ( strpos( $request_uri, 'rest_route=%2Frsvpmaker%2Fv1%2Frsvp_submit' ) !== false ) || ( strpos( $request_uri, 'rest_route=/rsvpmaker/v1/rsvp_submit' ) !== false );
+	}
+	if ( isset( $_GET['rsvpnext'] ) ) {
+		$events = get_events_rsvp_on(1);
+		$hash = isset($_GET['anchor']) ? '#rsvpnow' : '';
+		if($events) {
+			$event = $events[0];
+			wp_safe_redirect(get_permalink($event->ID) . $hash);
+			exit;
+		}
+	}
 	if ( isset( $_GET['rsvpmaker_cron_email_preview'] ) ) {
 		rsvpmaker_previewtest();// email preview
 	}
@@ -142,10 +159,10 @@ function rsvpmaker_init_router() {
 	if ( isset( $_GET['rsvpmaker_placeholder'] ) ) {
 		rsvpmaker_placeholder_image();
 	}
-	if ( isset( $_POST['replay_rsvp'] ) ) {
+	if ( ! $is_rest_rsvp_submit && ! wp_is_json_request() && isset( $_POST['replay_rsvp'] ) ) {
 		save_replay_rsvp();
 	}
-	if ( isset( $_POST['yesno'] ) || isset( $_POST['withdraw'] ) ) {
+	if ( ! $is_rest_rsvp_submit && ! wp_is_json_request() && ( isset( $_POST['yesno'] ) || isset( $_POST['withdraw'] ) ) ) {
 		save_rsvp($_POST);
 	}
 	if ( isset( $_GET['show_rsvpmaker_included_styles'] ) ) {
@@ -161,9 +178,6 @@ function rsvpmaker_init_router() {
 				setcookie( $index, 0, time() + 60 * 60 * 24 * 90, '/', sanitize_text_field($_SERVER['SERVER_NAME']) );
 			}
 		}
-	}
-	if(isset($_GET['rsvp_options'])) {
-		rsvpmaker_options(intval($_GET['rsvp_options']));
 	}
 }
 
